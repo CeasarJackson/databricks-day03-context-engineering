@@ -202,39 +202,63 @@ check_prerequisites() {
     AGENT_PATH="/Workspace/Users/${DBX_USER}/day03-weather-agent"
 }
 
-# Poll until the app reports a finished deployment. Without this the capture
-# step races the rebuild and records the previous container's answers.
-wait_for_app() {
-    local app="$1"
-    local waited=0
-
-    if [[ "${DRY_RUN}" != "0" ]]; then
-        log_info "[DRY_RUN] Would poll ${app} until SUCCEEDED (max ${POLL_MAX_SECONDS}s)"
-        return 0
-    fi
-
-    log_info "Waiting for ${app} to finish deploying (max ${POLL_MAX_SECONDS}s)"
-    while (( waited < POLL_MAX_SECONDS )); do
-        local state
-        state="$(databricks apps get "${app}" --output json 2>/dev/null \
-            | python3 -c '
-import json, sys
+# Read one field out of `databricks apps get`. Split out because the compute
+# state and the deployment state answer different questions and the script
+# needs both: an app can be ACTIVE (container running) while its most recent
+# deployment is still IN_PROGRESS.
+app_state() {
+    local app="$1" which="$2"
+    databricks apps get "${app}" --output json 2>/dev/null \
+        | WHICH="${which}" python3 -c '
+import json, os, sys
 try:
     app = json.load(sys.stdin)
 except Exception:
     print("UNKNOWN"); raise SystemExit
-deployment = app.get("active_deployment") or {}
-status = (deployment.get("status") or {}).get("state")
-print(status or (app.get("compute_status") or {}).get("state") or "UNKNOWN")
-' 2>/dev/null || printf 'UNKNOWN')"
+if os.environ["WHICH"] == "compute":
+    print((app.get("compute_status") or {}).get("state") or "UNKNOWN")
+else:
+    print(((app.get("active_deployment") or {}).get("status") or {}).get("state") or "NONE")
+' 2>/dev/null || printf 'UNKNOWN'
+}
 
+# Databricks Apps refuses a deploy unless the app is already running, and it
+# stops apps that have been idle - which on Free Edition is most of the time.
+# The first run of this script hit exactly that: "Cannot deploy app
+# day3-weather-mcp as it is not in RUNNING state." Starting the app is a
+# prerequisite of deploying it, not a separate chore for the operator.
+ensure_app_running() {
+    local app="$1"
+    local waited=0
+    local state
+
+    if [[ "${DRY_RUN}" != "0" ]]; then
+        log_info "[DRY_RUN] Would ensure ${app} is running before deploying"
+        return 0
+    fi
+
+    state="$(app_state "${app}" compute)"
+    if [[ "${state}" == "ACTIVE" ]]; then
+        log_info "${app} is already running"
+        return 0
+    fi
+
+    log_warn "${app} is ${state} - starting it (cold start takes a minute or two)"
+    if ! databricks apps start "${app}" >/dev/null 2>&1; then
+        # Not fatal on its own: the app may already be STARTING from an earlier
+        # attempt, in which case the poll below still succeeds.
+        log_warn "\`databricks apps start ${app}\` returned non-zero; polling anyway"
+    fi
+
+    while (( waited < POLL_MAX_SECONDS )); do
+        state="$(app_state "${app}" compute)"
         case "${state}" in
-            SUCCEEDED|ACTIVE)
-                log_ok "${app} is ${state} after ${waited}s"
+            ACTIVE)
+                log_ok "${app} is running after ${waited}s"
                 return 0
                 ;;
-            FAILED|ERROR|STOPPED)
-                log_fail "${app} reported ${state}."
+            ERROR)
+                log_fail "${app} failed to start."
                 log_fail "Inspect with: databricks apps logs ${app}"
                 return 1
                 ;;
@@ -245,7 +269,46 @@ print(status or (app.get("compute_status") or {}).get("state") or "UNKNOWN")
         esac
     done
 
-    log_fail "${app} did not reach SUCCEEDED within ${POLL_MAX_SECONDS}s."
+    log_fail "${app} did not reach ACTIVE within ${POLL_MAX_SECONDS}s (last: ${state})."
+    log_fail "Check: databricks apps get ${app}"
+    return 1
+}
+
+# Poll until the app reports a finished deployment. Without this the capture
+# step races the rebuild and records the previous container's answers.
+wait_for_app() {
+    local app="$1"
+    local waited=0
+    local state
+
+    if [[ "${DRY_RUN}" != "0" ]]; then
+        log_info "[DRY_RUN] Would poll ${app} until SUCCEEDED (max ${POLL_MAX_SECONDS}s)"
+        return 0
+    fi
+
+    log_info "Waiting for ${app} to finish deploying (max ${POLL_MAX_SECONDS}s)"
+    while (( waited < POLL_MAX_SECONDS )); do
+        state="$(app_state "${app}" deployment)"
+
+        case "${state}" in
+            SUCCEEDED)
+                log_ok "${app} deployment SUCCEEDED after ${waited}s"
+                return 0
+                ;;
+            FAILED|ERROR|CANCELLED)
+                log_fail "${app} deployment reported ${state}."
+                log_fail "Inspect with: databricks apps logs ${app}"
+                return 1
+                ;;
+            *)
+                # IN_PROGRESS, NONE, UNKNOWN - all still worth waiting on.
+                sleep "${POLL_INTERVAL_SECONDS}"
+                waited=$(( waited + POLL_INTERVAL_SECONDS ))
+                ;;
+        esac
+    done
+
+    log_fail "${app} did not reach SUCCEEDED within ${POLL_MAX_SECONDS}s (last: ${state})."
     log_fail "It may still be building. Check: databricks apps get ${app}"
     return 1
 }
@@ -254,6 +317,10 @@ deploy_app() {
     local app="$1" source_dir="$2" workspace_path="$3"
 
     log_info "Deploying ${app} from ${source_dir}/"
+
+    # Order matters: sync uploads the source, but the deploy call is rejected
+    # outright unless the app is already RUNNING, so start it first.
+    ensure_app_running "${app}" || return 1
     run databricks sync "${PROJECT_ROOT}/${source_dir}" "${workspace_path}"
     run databricks apps deploy "${app}" --source-code-path "${workspace_path}"
     wait_for_app "${app}" || return 1

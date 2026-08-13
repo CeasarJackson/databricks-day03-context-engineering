@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 ===============================================================================
 Project : Databricks Bootcamp - Day 3 (Weather MCP + Agent)
@@ -154,9 +153,11 @@ def test_unresolvable_location_raises_cleanly(payload: dict[str, Any]) -> None:
 def test_blank_location_is_rejected_before_any_http_call(blank: str) -> None:
     broker = WeatherBroker()
 
-    with patch.object(broker, "_get_json") as never_called:
-        with pytest.raises(WeatherBrokerError, match="must not be empty"):
-            broker.resolve_location(blank)
+    with (
+        patch.object(broker, "_get_json") as never_called,
+        pytest.raises(WeatherBrokerError, match="must not be empty"),
+    ):
+        broker.resolve_location(blank)
 
     never_called.assert_not_called()
 
@@ -579,13 +580,15 @@ def test_network_failure_becomes_a_broker_error() -> None:
 
     broker = WeatherBroker()
 
-    with patch.object(
-        broker.session,
-        "get",
-        side_effect=requests.ConnectionError("connection refused"),
+    with (
+        patch.object(
+            broker.session,
+            "get",
+            side_effect=requests.ConnectionError("connection refused"),
+        ),
+        pytest.raises(WeatherBrokerError, match="request failed"),
     ):
-        with pytest.raises(WeatherBrokerError, match="request failed"):
-            broker.resolve_location("Chicago, IL")
+        broker.resolve_location("Chicago, IL")
 
 
 def test_non_json_response_becomes_a_broker_error() -> None:

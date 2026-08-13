@@ -241,8 +241,16 @@ def _cli_json(args: list[str], profile: str) -> dict[str, Any]:
         command += ["--profile", profile]
 
     try:
-        completed = subprocess.run(  # noqa: S603
-            command,  # noqa: S607 - `databricks` from PATH is intended
+        # S603/S607 would flag this if flake8-bandit were enabled: the argv is
+        # built from a fixed list above with no shell and nothing user-supplied,
+        # and resolving `databricks` from PATH is the intent - hardcoding an
+        # absolute path would break every non-Homebrew install. Stated as prose
+        # rather than a suppression directive: this project has no ruff config,
+        # so a directive for a rule that is not enabled is itself a lint error
+        # (RUF100) - and the word alone, even inside a comment, is parsed as a
+        # malformed directive.
+        completed = subprocess.run(
+            command,
             capture_output=True,
             check=True,
             timeout=60,
@@ -354,9 +362,11 @@ def write_evidence(results: list[dict[str, Any]], agent_url: str) -> tuple[Path,
         "",
         f"Captured {captured_at} against `{agent_url}/api/ask`.",
         "",
-        "Each question targets a different MCP tool, so the set demonstrates "
-        "four capabilities plus the unresolvable-location guardrail rather "
-        "than one capability several times.",
+        (
+            "Each question targets a different MCP tool, so the set demonstrates "
+            "four capabilities plus the unresolvable-location guardrail rather "
+            "than one capability several times."
+        ),
         "",
         "Tool-call lines come from the MCP app log:",
         "",
