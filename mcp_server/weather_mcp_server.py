@@ -33,7 +33,6 @@ from mcp.server.fastmcp import FastMCP
 
 from mcp_server.weather_broker import WeatherBroker, WeatherBrokerError
 
-
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
 

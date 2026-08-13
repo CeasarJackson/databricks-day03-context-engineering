@@ -199,18 +199,7 @@ class WeatherBroker:
                 "temperature_unit": "fahrenheit",
                 "wind_speed_unit": "mph",
                 "precipitation_unit": "inch",
-                "current": ",".join(
-                    [
-                        "temperature_2m",
-                        "relative_humidity_2m",
-                        "apparent_temperature",
-                        "precipitation",
-                        "weather_code",
-                        "wind_speed_10m",
-                        "wind_direction_10m",
-                        "wind_gusts_10m",
-                    ]
-                ),
+                "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
             },
         )
 
@@ -277,19 +266,7 @@ class WeatherBroker:
                 "temperature_unit": "fahrenheit",
                 "wind_speed_unit": "mph",
                 "precipitation_unit": "inch",
-                "daily": ",".join(
-                    [
-                        "weather_code",
-                        "temperature_2m_max",
-                        "temperature_2m_min",
-                        "apparent_temperature_max",
-                        "apparent_temperature_min",
-                        "precipitation_probability_max",
-                        "precipitation_sum",
-                        "wind_speed_10m_max",
-                        "wind_gusts_10m_max",
-                    ]
-                ),
+                "daily": "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max",
             },
         )
 

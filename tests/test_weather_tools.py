@@ -82,13 +82,9 @@ def test_tools_return_clean_error_payload() -> None:
     with patch.object(
         server.broker,
         "get_current_weather",
-        side_effect=WeatherBrokerError(
-            "Could not resolve location"
-        ),
+        side_effect=WeatherBrokerError("Could not resolve location"),
     ):
-        result = server.get_current_weather(
-            "bad-location"
-        )
+        result = server.get_current_weather("bad-location")
 
     assert result == {
         "ok": False,

@@ -100,9 +100,7 @@ def resolve_mcp_server_url(
         client = workspace_client or WorkspaceClient()
         target_app = client.apps.get(name=app_name)
         if not target_app.url:
-            raise RuntimeError(
-                f"Databricks App {app_name!r} does not expose a URL."
-            )
+            raise RuntimeError(f"Databricks App {app_name!r} does not expose a URL.")
         return target_app.url.rstrip("/") + "/mcp"
 
     return DEFAULT_LOCAL_MCP_URL
