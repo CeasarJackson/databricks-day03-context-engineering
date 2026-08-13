@@ -7,7 +7,7 @@ Author  : Dr. Ceasar Jackson Jr.
 Purpose
 -------
 Expose Open-Meteo weather capabilities through the Model Context Protocol
-(MCP) using the MCP Python SDK 2.x server API.
+(MCP) using the MCP Python SDK 1.x FastMCP server API.
 
 Architecture
 ------------
@@ -29,11 +29,22 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from mcp.server import MCPServer
+from mcp.server.fastmcp import FastMCP
 
 from mcp_server.weather_broker import WeatherBroker, WeatherBrokerError
 
-mcp = MCPServer("weather-prediction-service")
+
+HOST = os.getenv("HOST", "0.0.0.0")
+PORT = int(os.getenv("PORT", "8000"))
+
+mcp = FastMCP(
+    "weather-prediction-service",
+    host=HOST,
+    port=PORT,
+    stateless_http=True,
+    json_response=True,
+)
+
 broker = WeatherBroker()
 
 
@@ -146,13 +157,4 @@ def get_travel_recommendation(
 
 
 if __name__ == "__main__":
-    host = os.getenv("HOST", "0.0.0.0")
-    port = int(os.getenv("PORT", "8000"))
-
-    mcp.run(
-        transport="streamable-http",
-        host=host,
-        port=port,
-        stateless_http=True,
-        json_response=True,
-    )
+    mcp.run(transport="streamable-http")

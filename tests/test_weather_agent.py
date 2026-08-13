@@ -4,7 +4,6 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-
 from agent import weather_agent
 
 
@@ -42,9 +41,7 @@ def test_resolve_mcp_app_name(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WEATHER_MCP_APP_NAME", "weather-mcp-app")
 
     client = MagicMock()
-    client.apps.get.return_value.url = (
-        "https://weather-app.databricksapps.com"
-    )
+    client.apps.get.return_value.url = "https://weather-app.databricksapps.com"
 
     result = weather_agent.resolve_mcp_server_url(client)
 
@@ -56,9 +53,7 @@ def test_local_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("WEATHER_MCP_URL", raising=False)
     monkeypatch.delenv("WEATHER_MCP_APP_NAME", raising=False)
 
-    assert weather_agent.resolve_mcp_server_url() == (
-        "http://127.0.0.1:8000/mcp"
-    )
+    assert weather_agent.resolve_mcp_server_url() == ("http://127.0.0.1:8000/mcp")
 
 
 def test_system_prompt_path_is_agent_local() -> None:
