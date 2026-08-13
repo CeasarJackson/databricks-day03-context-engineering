@@ -37,6 +37,91 @@ Weather observations / forecast
 LLM-generated weather recommendation
 ```
 
+## Weather API and authentication
+
+| | |
+|---|---|
+| **Provider** | [Open-Meteo](https://open-meteo.com) |
+| **Endpoints** | `geocoding-api.open-meteo.com/v1/search`, `api.open-meteo.com/v1/forecast` |
+| **Authentication** | **None — no API key, no signup, no credit card.** |
+| **Quota** | ~10,000 calls/day on the non-commercial tier |
+| **Secrets required** | **None.** No Databricks secret scope is used by this project. |
+
+Open-Meteo was chosen precisely because it is keyless: the whole pipeline —
+MCP server, agent, Databricks Apps deployment — could be built and tested
+before touching secrets management at all.
+
+Because no key exists, the assignment's `_secret()` /
+`WorkspaceClient().secrets.get_secret()` requirement is not applicable here.
+Nothing in this repository reads a secret scope, and there is no API key to
+hardcode or leak. The only credential in play is the Databricks OAuth token
+the platform injects for app-to-app and model-serving calls, which is handled
+by the SDK and never appears in source, `app.yaml`, or logs.
+
+Units are requested explicitly (`fahrenheit`, `mph`, `inch`) so the agent
+never has to guess or convert, and `timezone=auto` resolves forecast dates in
+the *location's* local time rather than the server's.
+
+## MCP tools
+
+Four tools are exposed over streamable HTTP at `/mcp`. The assignment requires
+three; the fourth is one of the listed stretch capabilities.
+
+| Tool | Signature | What it does |
+|---|---|---|
+| `get_current_weather` | `(location: str)` | Temperature, apparent temperature, humidity, precipitation, WMO condition, wind speed/direction/gusts, plus the resolved location. |
+| `get_forecast` | `(location: str, days: int = 5)` | Normalized daily records for 1–16 days: high/low, apparent high/low, precipitation probability and amount, max wind and gusts, condition. |
+| `predict_umbrella_needed` | `(location: str, target_date: str \| None = None)` | **Derived judgment.** Scores three signals — precipitation probability ≥ 40% (+2), a wet WMO code (+2), measurable precipitation (+1) — into *unlikely* (0–1), *recommended* (2–3), or *strongly recommended* (4–5), and returns the reasoning behind the number. |
+| `get_travel_recommendation` | `(location: str, target_date: str \| None = None)` | **Derived judgment.** Starts at 100 and subtracts for precipitation probability (−20 / −5), heat ≥ 95°F (−15), freezing lows (−15), gusts ≥ 30 mph (−10), and thunderstorms (−10), mapping the result to *favorable* → *unfavorable*. |
+
+Every tool returns the same envelope, so the agent has one shape to reason
+about:
+
+```json
+{ "ok": true,  "data": { ... } }
+{ "ok": false, "error": "Could not resolve location: 'Zzyzxville'" }
+```
+
+### Handling of missing data
+
+Open-Meteo returns `null` rather than a guess when a model has no value for a
+field. The prediction tools never treat a `null` as a favourable zero — a
+missing signal is listed in `missing_signals`, caps `confidence` at `"low"`,
+and is named in the reasoning. If a requested day has no usable values at all,
+the tool raises instead of scoring, so the agent takes its documented failure
+path rather than repeating an invented forecast.
+
+All HTTP calls, parsing, and scoring live in `mcp_server/weather_broker.py`.
+The `@mcp.tool` functions in `mcp_server/weather_mcp_server.py` are thin
+wrappers that add the envelope and the error boundary — there is no `requests`
+call anywhere in the tool layer.
+
+## Running locally
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+
+# Terminal 1 - the MCP server on :8000
+python mcp_server/weather_mcp_server.py
+
+# Terminal 2 - the agent; with no WEATHER_MCP_URL set it falls back to
+# http://127.0.0.1:8000/mcp
+python agent/weather_agent.py
+
+curl -sS localhost:8001/healthz
+curl -sS localhost:8001/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Should I take an umbrella in Chicago tomorrow?"}'
+```
+
+The broker also runs standalone against the live API, which is the quickest
+way to confirm Open-Meteo connectivity without any Databricks involvement:
+
+```bash
+python mcp_server/weather_broker.py
+```
+
 ## MCP Server
 
 `mcp_server/app.yaml`:
@@ -141,6 +226,28 @@ Verified response:
 }
 ```
 
+### Demonstrating the agent
+
+The assignment asks for at least three different natural-language questions
+with the agent's tool calling and final answers. `scripts/capture_agent_evidence.py`
+asks five — one per tool, plus the unresolvable-location guardrail — and writes
+`submission/day3/agent_evidence.md` and `.json`:
+
+```bash
+export DATABRICKS_CONFIG_PROFILE=DAY2
+python scripts/capture_agent_evidence.py
+
+# See the questions without calling anything:
+python scripts/capture_agent_evidence.py --dry-run
+```
+
+`/api/ask` returns the final answer only; the tool calls themselves are in the
+MCP app log, which now records one line per invocation:
+
+```bash
+databricks apps logs day3-weather-mcp --profile "$DATABRICKS_CONFIG_PROFILE"
+```
+
 ## Quality Gates
 
 ```bash
@@ -164,7 +271,7 @@ git diff --check
 Verified results:
 
 ```text
-11 passed, 5 warnings
+79 passed
 No broken requirements found.
 ```
 

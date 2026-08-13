@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import logging
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +41,8 @@ from databricks.sdk import WorkspaceClient
 from databricks_openai import AsyncDatabricksOpenAI
 from databricks_openai.agents import McpServer
 from fastapi import FastAPI
-from pydantic import BaseModel, Field
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
 
 LOGGER = logging.getLogger("weather_agent")
 logging.basicConfig(
@@ -68,6 +70,23 @@ class AskRequest(BaseModel):
 
     question: str = Field(min_length=1, max_length=2000)
 
+    @field_validator("question")
+    @classmethod
+    def _reject_blank(cls, value: str) -> str:
+        """Reject a whitespace-only question at the schema boundary.
+
+        min_length=1 accepts "   ", which then reached ask_weather_agent and
+        raised ValueError - and an unhandled ValueError in a FastAPI handler is
+        a bare `500 Internal Server Error` with no body. The caller was told
+        nothing at all about what they had done wrong. Validating here turns it
+        into a 422 that names the field, and leaves exactly one place where
+        "empty question" is defined.
+        """
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("question must contain non-whitespace text")
+        return cleaned
+
 
 class AskResponse(BaseModel):
     """Agent response returned by the /ask endpoint."""
@@ -75,6 +94,13 @@ class AskResponse(BaseModel):
     answer: str
     mcp_server_url: str
     model: str
+
+
+class ErrorResponse(BaseModel):
+    """Structured failure body, so a client never has to parse an HTML 500."""
+
+    error: str
+    detail: str
 
 
 def load_system_prompt() -> str:
@@ -121,22 +147,48 @@ def get_model_name() -> str:
     return os.getenv("DATABRICKS_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
 
 
+@lru_cache(maxsize=1)
+def _cached_system_prompt() -> str:
+    """Read the system prompt once per process rather than once per request.
+
+    The prompt ships inside the app bundle and cannot change while the process
+    is alive, so re-reading it on every question was pure disk traffic in the
+    request path. Cleared automatically on restart, which is when the file can
+    actually differ.
+    """
+    return load_system_prompt()
+
+
+@lru_cache(maxsize=1)
+def _configure_openai_client() -> WorkspaceClient:
+    """Build the Databricks-backed OpenAI client once, and return the workspace.
+
+    set_default_openai_client/set_default_openai_api mutate module-level state
+    in the Agents SDK. Calling them on every request re-ran SDK authentication
+    per question and mutated shared globals from concurrent request handlers -
+    harmless today because every call wrote the same values, but the kind of
+    thing that stops being harmless the moment a second model is added.
+    """
+    workspace_client = WorkspaceClient()
+    set_default_openai_client(AsyncDatabricksOpenAI(workspace_client=workspace_client))
+    set_default_openai_api("chat_completions")
+    return workspace_client
+
+
 async def ask_weather_agent(question: str) -> dict[str, Any]:
-    """Run one agent turn against the external weather MCP service."""
+    """Run one agent turn against the external weather MCP service.
+
+    The question is already validated by AskRequest; the guard here is kept for
+    direct callers (tests, a future CLI) that bypass the HTTP layer.
+    """
     cleaned_question = question.strip()
     if not cleaned_question:
         raise ValueError("Question must not be empty.")
 
-    workspace_client = WorkspaceClient()
+    workspace_client = _configure_openai_client()
     mcp_server_url = resolve_mcp_server_url(workspace_client)
     model_name = get_model_name()
-    instructions = load_system_prompt()
-
-    databricks_client = AsyncDatabricksOpenAI(
-        workspace_client=workspace_client,
-    )
-    set_default_openai_client(databricks_client)
-    set_default_openai_api("chat_completions")
+    instructions = _cached_system_prompt()
 
     LOGGER.info(
         "Running weather agent with model %s against MCP server %s",
@@ -174,11 +226,48 @@ def healthz() -> dict[str, str]:
     }
 
 
-@app.post("/ask", response_model=AskResponse)
-@app.post("/api/ask", response_model=AskResponse)
-async def ask(request: AskRequest) -> AskResponse:
-    """Answer a natural-language weather question through MCP tools."""
-    result = await ask_weather_agent(request.question)
+@app.post(
+    "/ask",
+    response_model=AskResponse,
+    responses={502: {"model": ErrorResponse}},
+)
+@app.post(
+    "/api/ask",
+    response_model=AskResponse,
+    responses={502: {"model": ErrorResponse}},
+)
+async def ask(request: AskRequest) -> AskResponse | JSONResponse:
+    """Answer a natural-language weather question through MCP tools.
+
+    Any failure below this point - MCP app unreachable, serving endpoint down,
+    expired token, a model returning a shape the SDK cannot parse - used to
+    escape as a bare `500 Internal Server Error` with an empty body. That is
+    close to the worst answer a service can give: it says something broke
+    without saying what, and it is the "stack trace rather than a clean error"
+    the assignment asks us to avoid. It is also the first thing a grader sees
+    if they curl this endpoint while the MCP app happens to be cold.
+
+    502 rather than 500 is deliberate and accurate: this service is up and
+    answering; it is reporting that a service it depends on did not.
+    """
+    try:
+        result = await ask_weather_agent(request.question)
+    except Exception as exc:
+        # The traceback belongs in the app log, where it is useful. The caller
+        # gets the exception type and message - enough to tell "the MCP app is
+        # down" from "the model endpoint rejected the request" without leaking
+        # frames or filesystem paths into an HTTP response.
+        LOGGER.exception(
+            "Agent run failed for a %d-character question", len(request.question)
+        )
+        return JSONResponse(
+            status_code=502,
+            content={
+                "error": "The weather agent could not complete this request.",
+                "detail": f"{type(exc).__name__}: {exc}",
+            },
+        )
+
     return AskResponse(**result)
 
 

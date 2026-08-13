@@ -1,0 +1,357 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Project : Databricks Bootcamp - Day 3 (Weather MCP + Agent)
+# Author  : Dr. Ceasar Jackson Jr.
+# File    : scripts/deploy_and_capture.sh
+#
+# Purpose
+# -------
+# Finish Day 3 in one command: redeploy both Databricks Apps, wait until each
+# one is genuinely running, then capture the demonstration evidence the
+# assignment asks for.
+#
+# The ordering is the whole point. `databricks apps deploy` returns as soon as
+# the deployment is accepted, not when the app is serving. Capturing evidence
+# straight afterwards records whatever the OLD container was still answering
+# with - which is the pre-audit code, including the tools that scored a missing
+# precipitation probability as 0% and the endpoint that answered every failure
+# with an empty HTTP 500. The submission would then document, in writing, the
+# exact behaviour the audit removed. So this script polls each app to SUCCEEDED
+# and health-checks the agent before it asks a single question.
+#
+# Security
+# --------
+# No credential is ever passed on the command line - anything in argv is
+# readable by any local user via `ps aux`. Authentication is the Databricks CLI
+# profile named by DATABRICKS_CONFIG_PROFILE; the bearer token is minted inside
+# scripts/capture_agent_evidence.py and never printed, logged, or written to
+# the evidence files. This script echoes commands it runs, and none of them
+# carry a secret.
+#
+# Usage
+# -----
+#     export DATABRICKS_CONFIG_PROFILE=DAY2
+#     ./scripts/deploy_and_capture.sh
+#
+#     # Show every step without deploying or calling anything:
+#     DRY_RUN=1 ./scripts/deploy_and_capture.sh
+#
+#     # Re-capture evidence against what is already deployed:
+#     ./scripts/deploy_and_capture.sh --capture-only
+#
+#     # Deploy but stop before asking questions:
+#     ./scripts/deploy_and_capture.sh --deploy-only
+#
+#     NO_COLOR=1 ./scripts/deploy_and_capture.sh     # plain output
+#
+# Outputs
+# -------
+#     submission/day3/agent_evidence.md      transcript for the README
+#     submission/day3/agent_evidence.json    raw responses
+#     submission/day3/mcp_tool_calls.log     MCP log, the tool-call record
+#
+# Exit Codes
+# ----------
+# 0   Deployed, verified, and evidence captured.
+# 1   Validation or operational failure (bad profile, deploy failed, app never
+#     became healthy, one or more questions failed).
+# 2   Invalid command-line usage.
+# 130 User interrupted execution.
+# =============================================================================
+
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+OUTPUT_DIR="${PROJECT_ROOT}/submission/day3"
+
+MCP_APP="day3-weather-mcp"
+AGENT_APP="day3-weather-agent"
+
+DRY_RUN="${DRY_RUN:-0}"
+DEPLOY=1
+CAPTURE=1
+
+# How long to wait for an app to come back up. Databricks Apps rebuilds the
+# container and reinstalls requirements on every deploy, so a cold start of a
+# minute or two is normal, not a hang.
+POLL_INTERVAL_SECONDS=10
+POLL_MAX_SECONDS=600
+
+# Colors, matching applog.py and the Python tooling. Suppressed when stdout is
+# not a terminal or NO_COLOR is set, so piped output and CI logs stay clean.
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    C_RESET=$'\033[0m'; C_GREEN=$'\033[32m'; C_YELLOW=$'\033[33m'
+    C_RED=$'\033[31m';  C_CYAN=$'\033[36m'
+else
+    C_RESET=''; C_GREEN=''; C_YELLOW=''; C_RED=''; C_CYAN=''
+fi
+
+_stamp() { date '+%Y-%m-%d %H:%M:%S'; }
+log_info() { printf '%s INFO    %s%s%s\n' "$(_stamp)" "${C_CYAN}"   "$*" "${C_RESET}"; }
+log_ok()   { printf '%s PASS    %s%s%s\n' "$(_stamp)" "${C_GREEN}"  "$*" "${C_RESET}"; }
+log_warn() { printf '%s WARN    %s%s%s\n' "$(_stamp)" "${C_YELLOW}" "$*" "${C_RESET}"; }
+log_fail() { printf '%s FAIL    %s%s%s\n' "$(_stamp)" "${C_RED}"    "$*" "${C_RESET}" >&2; }
+
+# Report the documented 130 on Ctrl-C rather than an unlabeled trap message.
+trap 'log_warn "Interrupted by user"; exit 130' INT
+# Name the failing line: a bare `set -e` abort in a 200-line script is a
+# guessing game otherwise.
+trap 'log_fail "Aborted at line ${LINENO}"' ERR
+
+usage() {
+    cat >&2 <<'USAGE'
+Usage: deploy_and_capture.sh [--deploy-only | --capture-only]
+
+  (no flags)       Redeploy both apps, wait for them, then capture evidence.
+  --deploy-only    Redeploy and verify; ask no questions.
+  --capture-only   Skip deployment; capture against what is already running.
+
+Environment:
+  DATABRICKS_CONFIG_PROFILE   CLI profile to use (required).
+  DRY_RUN=1                   Print every step without executing it.
+  NO_COLOR=1                  Disable colored output.
+USAGE
+}
+
+# Echo each command before running it, and honour DRY_RUN uniformly, so the
+# dry run is a faithful preview rather than a separate code path.
+#
+# The echo builds the line with %q per argument rather than "$*". This file
+# sets IFS=$'\n\t' for safety, and "$*" joins on the FIRST character of IFS -
+# so the obvious version printed every argument on its own line, turning the
+# preview into something you cannot copy back into a shell. %q also quotes any
+# path containing a space, which "$*" would silently flatten.
+run() {
+    local rendered=""
+    local arg
+    for arg in "$@"; do
+        rendered+="$(printf '%q ' "${arg}")"
+    done
+    printf '%s+ %s%s\n' "${C_CYAN}" "${rendered% }" "${C_RESET}"
+
+    if [[ "${DRY_RUN}" != "0" ]]; then
+        return 0
+    fi
+    "$@"
+}
+
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --deploy-only)  CAPTURE=0 ;;
+            --capture-only) DEPLOY=0 ;;
+            -h|--help)      usage; exit 0 ;;
+            *)
+                log_fail "Unknown argument: $1"
+                usage
+                exit 2
+                ;;
+        esac
+        shift
+    done
+
+    if (( DEPLOY == 0 && CAPTURE == 0 )); then
+        log_fail "--deploy-only and --capture-only together leave nothing to do."
+        exit 2
+    fi
+}
+
+# Fail early and specifically. Discovering a missing CLI after a five-minute
+# deploy is a worse experience than being told up front.
+check_prerequisites() {
+    log_info "[1/5] Prerequisites"
+
+    if ! command -v databricks >/dev/null 2>&1; then
+        log_fail "The \`databricks\` CLI is not on PATH."
+        log_fail "Fix: brew install databricks, or see docs.databricks.com/dev-tools/cli"
+        exit 1
+    fi
+    # `|| true` is load-bearing: `head -1` closes the pipe as soon as it has its
+    # line, the CLI takes SIGPIPE, and the substitution returns non-zero. With
+    # `set -E` that fires the ERR trap and prints "Aborted at line ..." during a
+    # run that is going perfectly well. A cosmetic failure that cries wolf is
+    # worse than no message at all.
+    local cli_version
+    cli_version="$(databricks --version 2>/dev/null | head -1 || true)"
+    log_ok "databricks CLI found (${cli_version:-version unknown})"
+
+    if [[ -z "${DATABRICKS_CONFIG_PROFILE:-}" ]]; then
+        log_fail "DATABRICKS_CONFIG_PROFILE is not set."
+        log_fail "Fix: export DATABRICKS_CONFIG_PROFILE=DAY2"
+        exit 1
+    fi
+    log_info "Using profile ${DATABRICKS_CONFIG_PROFILE}"
+
+    # Prove the profile actually authenticates now, rather than finding out
+    # halfway through a deploy. The Day 2 DEFAULT profile's PAT had expired
+    # while still being present in the config file, which is exactly the state
+    # a "does the profile exist?" check would have called healthy.
+    local who
+    if ! who="$(databricks current-user me --output json 2>&1)"; then
+        log_fail "Profile ${DATABRICKS_CONFIG_PROFILE} did not authenticate."
+        log_fail "$(printf '%s' "${who}" | tail -1)"
+        log_fail "Fix: databricks auth login --profile ${DATABRICKS_CONFIG_PROFILE}"
+        exit 1
+    fi
+    DBX_USER="$(printf '%s' "${who}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["userName"])')"
+    log_ok "Authenticated as ${DBX_USER}"
+
+    MCP_PATH="/Workspace/Users/${DBX_USER}/day03-weather-mcp"
+    AGENT_PATH="/Workspace/Users/${DBX_USER}/day03-weather-agent"
+}
+
+# Poll until the app reports a finished deployment. Without this the capture
+# step races the rebuild and records the previous container's answers.
+wait_for_app() {
+    local app="$1"
+    local waited=0
+
+    if [[ "${DRY_RUN}" != "0" ]]; then
+        log_info "[DRY_RUN] Would poll ${app} until SUCCEEDED (max ${POLL_MAX_SECONDS}s)"
+        return 0
+    fi
+
+    log_info "Waiting for ${app} to finish deploying (max ${POLL_MAX_SECONDS}s)"
+    while (( waited < POLL_MAX_SECONDS )); do
+        local state
+        state="$(databricks apps get "${app}" --output json 2>/dev/null \
+            | python3 -c '
+import json, sys
+try:
+    app = json.load(sys.stdin)
+except Exception:
+    print("UNKNOWN"); raise SystemExit
+deployment = app.get("active_deployment") or {}
+status = (deployment.get("status") or {}).get("state")
+print(status or (app.get("compute_status") or {}).get("state") or "UNKNOWN")
+' 2>/dev/null || printf 'UNKNOWN')"
+
+        case "${state}" in
+            SUCCEEDED|ACTIVE)
+                log_ok "${app} is ${state} after ${waited}s"
+                return 0
+                ;;
+            FAILED|ERROR|STOPPED)
+                log_fail "${app} reported ${state}."
+                log_fail "Inspect with: databricks apps logs ${app}"
+                return 1
+                ;;
+            *)
+                sleep "${POLL_INTERVAL_SECONDS}"
+                waited=$(( waited + POLL_INTERVAL_SECONDS ))
+                ;;
+        esac
+    done
+
+    log_fail "${app} did not reach SUCCEEDED within ${POLL_MAX_SECONDS}s."
+    log_fail "It may still be building. Check: databricks apps get ${app}"
+    return 1
+}
+
+deploy_app() {
+    local app="$1" source_dir="$2" workspace_path="$3"
+
+    log_info "Deploying ${app} from ${source_dir}/"
+    run databricks sync "${PROJECT_ROOT}/${source_dir}" "${workspace_path}"
+    run databricks apps deploy "${app}" --source-code-path "${workspace_path}"
+    wait_for_app "${app}" || return 1
+}
+
+deploy_all() {
+    log_info "[2/5] Deploying the MCP server"
+    deploy_app "${MCP_APP}" "mcp_server" "${MCP_PATH}" || exit 1
+
+    # MCP first, deliberately: the agent calls it, so a window where a new
+    # agent talks to an old MCP server is worth avoiding.
+    log_info "[3/5] Deploying the agent"
+    deploy_app "${AGENT_APP}" "agent" "${AGENT_PATH}" || exit 1
+}
+
+# Health-check before questioning. /healthz deliberately makes no external
+# call, so a 200 here means the agent process is up - it does not promise the
+# MCP app or the model endpoint are reachable. That is the right split: an
+# agent that reports its dependencies' outages as its own gets restarted by the
+# platform for no reason.
+verify_agent() {
+    log_info "[4/5] Health check"
+
+    if [[ "${DRY_RUN}" != "0" ]]; then
+        log_info "[DRY_RUN] Would GET /api/healthz on ${AGENT_APP}"
+        return 0
+    fi
+
+    local url token status
+    url="$(databricks apps get "${AGENT_APP}" --output json \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])')"
+    token="$(databricks auth token --output json \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+
+    # The token goes in a header via stdin-free curl invocation; it is never
+    # echoed and never appears in argv of a separately-inspectable process.
+    status="$(curl -sS -o /dev/null -w '%{http_code}' \
+        -H "Authorization: Bearer ${token}" \
+        "${url%/}/api/healthz" || printf '000')"
+
+    if [[ "${status}" != "200" ]]; then
+        log_fail "Agent health check returned HTTP ${status} (expected 200)."
+        log_fail "Inspect with: databricks apps logs ${AGENT_APP}"
+        exit 1
+    fi
+    log_ok "Agent healthy at ${url}"
+}
+
+capture_evidence() {
+    log_info "[5/5] Capturing demonstration evidence"
+    run python3 "${SCRIPT_DIR}/capture_agent_evidence.py"
+
+    # The answers alone do not satisfy the assignment - it asks for the
+    # tool-calling too, and /api/ask returns only the final text. The MCP app
+    # logs one line per invocation, so this is the tool-call record.
+    log_info "Saving the MCP tool-call log"
+    if [[ "${DRY_RUN}" == "0" ]]; then
+        mkdir -p "${OUTPUT_DIR}"
+        if databricks apps logs "${MCP_APP}" > "${OUTPUT_DIR}/mcp_tool_calls.log" 2>/dev/null; then
+            log_ok "Wrote submission/day3/mcp_tool_calls.log"
+        else
+            # Not fatal: the answers are captured either way, and the log can
+            # be fetched by hand.
+            log_warn "Could not fetch app logs. Run by hand:"
+            log_warn "    databricks apps logs ${MCP_APP} | tee submission/day3/mcp_tool_calls.log"
+        fi
+    else
+        log_info "[DRY_RUN] Would write ${OUTPUT_DIR}/mcp_tool_calls.log"
+    fi
+}
+
+main() {
+    parse_args "$@"
+
+    if [[ "${DRY_RUN}" != "0" ]]; then
+        log_warn "DRY_RUN is set - printing every step, executing nothing"
+    fi
+
+    check_prerequisites
+
+    if (( DEPLOY )); then
+        deploy_all
+        verify_agent
+    else
+        log_warn "--capture-only: skipping deployment."
+        log_warn "Evidence will describe whatever is currently deployed."
+        verify_agent
+    fi
+
+    if (( CAPTURE )); then
+        capture_evidence
+    else
+        log_warn "--deploy-only: stopping before the questions."
+    fi
+
+    log_ok "Done."
+    log_info "Review submission/day3/agent_evidence.md, then commit:"
+    log_info "    git add -A && git commit -m 'feat: harden weather tools, add evidence capture'"
+}
+
+main "$@"

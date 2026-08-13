@@ -24,7 +24,7 @@ Open-Meteo Forecast API:
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import requests
@@ -332,6 +332,17 @@ class WeatherBroker:
                 }
             )
 
+        # A 200 with no daily block is not an empty forecast, it is a failed
+        # one. Returning {"days": 0, "forecast": []} with ok=true told the agent
+        # the call had succeeded, and an agent handed a successful-but-empty
+        # result has nothing to say and no error to report - so it improvises.
+        # Fail loudly instead; the agent's system prompt handles errors well.
+        if not forecasts:
+            raise WeatherBrokerError(
+                f"Weather service returned no forecast days for "
+                f"{resolved['display_name']}."
+            )
+
         return {
             "location": resolved,
             "days": len(forecasts),
@@ -356,6 +367,11 @@ class WeatherBroker:
             2-3 -> umbrella recommended
             4-5 -> umbrella strongly recommended
 
+        Missing data is never scored as a favourable value. A signal the
+        provider did not return is listed in `missing_signals`, caps confidence
+        at "low", and is named in the reasoning; if every signal is missing the
+        call raises rather than returning a confident-looking guess.
+
         Args:
             location: Human-readable place name or postal code.
             target_date: ISO date (YYYY-MM-DD). Defaults to the first
@@ -363,11 +379,16 @@ class WeatherBroker:
 
         Returns:
             Recommendation, score, confidence, supporting forecast values,
-            and human-readable reasoning.
+            missing_signals, and human-readable reasoning.
+
+        Raises:
+            WeatherBrokerError: If the location cannot be resolved, the date is
+                outside the forecast range, or the provider returned the
+                requested day with no usable values in it.
         """
         forecast_result = self.get_forecast(
             location,
-            days=MAX_FORECAST_DAYS,
+            days=self._days_needed(target_date),
         )
 
         forecast = self._select_forecast_date(
@@ -375,26 +396,58 @@ class WeatherBroker:
             target_date,
         )
 
-        probability = forecast.get("precipitation_probability_percent") or 0
-        precipitation = forecast.get("precipitation_inches") or 0
+        # Read the three signals WITHOUT collapsing None into 0.
+        #
+        # This used to be `forecast.get(...) or 0`, and that single `or` was the
+        # worst bug in the service. Open-Meteo returns null for
+        # precipitation_probability_max whenever the ensemble has no value for
+        # that day - which happens routinely at the far end of the range. `or 0`
+        # turned "the model has no opinion" into "0% chance", and the tool then
+        # answered "umbrella unlikely to be needed, confidence: moderate" while
+        # holding no precipitation data whatsoever. The agent's whole job is to
+        # not invent weather, and the tool was handing it invented weather to
+        # repeat with a straight face.
+        probability = forecast.get("precipitation_probability_percent")
+        precipitation = forecast.get("precipitation_inches")
         weather_code = forecast.get("weather_code")
+
+        # Nothing usable at all: refuse rather than guess. Raising surfaces as
+        # {"ok": false, "error": ...} at the MCP boundary, which is the path the
+        # agent's system prompt already knows how to handle ("state that the
+        # weather data could not be retrieved").
+        if probability is None and precipitation is None and weather_code is None:
+            raise WeatherBrokerError(
+                f"No usable forecast data for {forecast['date']} at "
+                f"{forecast_result['location']['display_name']}. The provider "
+                "returned the day but left every field empty."
+            )
 
         score = 0
         reasons: list[str] = []
+        missing: list[str] = []
 
-        if probability >= 40:
+        if probability is None:
+            # Partial data is still worth answering on - but the caller has to
+            # be told which leg of the reasoning is missing, or "score 2" reads
+            # the same whether it came from three signals or one.
+            missing.append("precipitation probability")
+        elif probability >= 40:
             score += 2
             reasons.append(f"Precipitation probability is {probability}%.")
         else:
             reasons.append(f"Precipitation probability is only {probability}%.")
 
-        if self.is_wet_weather_code(weather_code):
+        if weather_code is None:
+            missing.append("weather condition code")
+        elif self.is_wet_weather_code(weather_code):
             score += 2
             reasons.append(f"Forecast condition is {forecast['conditions']}.")
 
-        if precipitation > 0:
+        if precipitation is None:
+            missing.append("precipitation amount")
+        elif precipitation > 0:
             score += 1
-            reasons.append(f"Expected precipitation is " f"{precipitation} inches.")
+            reasons.append(f"Expected precipitation is {precipitation} inches.")
 
         if score >= 4:
             recommendation = "umbrella strongly recommended"
@@ -409,6 +462,16 @@ class WeatherBroker:
             confidence = "moderate"
             umbrella_needed = False
 
+        # Any missing signal caps confidence at "low" and says so in the
+        # reasoning, so the agent repeats the caveat instead of the certainty.
+        if missing:
+            confidence = "low"
+            reasons.append(
+                "Reduced confidence: the provider returned no "
+                + ", ".join(missing)
+                + " for this date."
+            )
+
         return {
             "location": forecast_result["location"],
             "date": forecast["date"],
@@ -419,6 +482,7 @@ class WeatherBroker:
             "precipitation_probability_percent": probability,
             "precipitation_inches": precipitation,
             "conditions": forecast["conditions"],
+            "missing_signals": missing,
             "reasoning": reasons,
             "source": "Open-Meteo",
         }
@@ -433,18 +497,29 @@ class WeatherBroker:
         The score begins at 100 and applies penalties for precipitation,
         extreme temperature, strong winds, and thunderstorms.
 
+        Because the score only ever subtracts, a missing signal cannot be
+        treated as a zero - that would read as "no concern" and leave the
+        score at a perfect 100. Missing signals are listed in
+        `missing_signals`, drop confidence to "low", and are named in the
+        reasoning; a day with no usable values at all raises instead.
+
         Args:
             location: Human-readable place name or postal code.
             target_date: ISO date (YYYY-MM-DD). Defaults to the first
                 available forecast day.
 
         Returns:
-            A score from 0-100, recommendation category, weather evidence,
-            and explanations for any penalties.
+            A score from 0-100, recommendation category, confidence, weather
+            evidence, missing_signals, and explanations for any penalties.
+
+        Raises:
+            WeatherBrokerError: If the location cannot be resolved, the date is
+                outside the forecast range, or the provider returned the
+                requested day with no usable values in it.
         """
         forecast_result = self.get_forecast(
             location,
-            days=MAX_FORECAST_DAYS,
+            days=self._days_needed(target_date),
         )
 
         forecast = self._select_forecast_date(
@@ -452,35 +527,60 @@ class WeatherBroker:
             target_date,
         )
 
-        score = 100
-        reasons: list[str] = []
-
-        probability = forecast.get("precipitation_probability_percent") or 0
+        # Same rule as the umbrella tool: a null from the provider means "no
+        # value", never "zero". This scorer starts at 100 and subtracts, so
+        # coercing nulls to 0 was even more dangerous here - a day with no data
+        # at all scored a clean 100 and came back "favorable", with the reason
+        # "No significant weather-related travel concerns detected." It had
+        # detected nothing because it had been given nothing.
+        probability = forecast.get("precipitation_probability_percent")
         high = forecast.get("temperature_high_f")
         low = forecast.get("temperature_low_f")
-        gusts = forecast.get("max_wind_gusts_mph") or 0
+        gusts = forecast.get("max_wind_gusts_mph")
         weather_code = forecast.get("weather_code")
 
-        if probability >= 60:
+        signals = (probability, high, low, gusts, weather_code)
+        if all(signal is None for signal in signals):
+            raise WeatherBrokerError(
+                f"No usable forecast data for {forecast['date']} at "
+                f"{forecast_result['location']['display_name']}. The provider "
+                "returned the day but left every field empty."
+            )
+
+        score = 100
+        reasons: list[str] = []
+        missing: list[str] = []
+
+        if probability is None:
+            missing.append("precipitation probability")
+        elif probability >= 60:
             score -= 20
             reasons.append(f"High precipitation probability ({probability}%).")
         elif probability >= 40:
             score -= 5
             reasons.append(f"Moderate precipitation probability ({probability}%).")
 
-        if high is not None and high >= 95:
+        if high is None:
+            missing.append("daytime high")
+        elif high >= 95:
             score -= 15
             reasons.append(f"Very hot conditions with a high near {high}°F.")
 
-        if low is not None and low <= 32:
+        if low is None:
+            missing.append("overnight low")
+        elif low <= 32:
             score -= 15
             reasons.append(f"Freezing conditions with a low near {low}°F.")
 
-        if gusts >= 30:
+        if gusts is None:
+            missing.append("wind gusts")
+        elif gusts >= 30:
             score -= 10
             reasons.append(f"Strong wind gusts may reach {gusts} mph.")
 
-        if weather_code in {95, 96, 99}:
+        if weather_code is None:
+            missing.append("weather condition code")
+        elif weather_code in {95, 96, 99}:
             score -= 10
             reasons.append("Thunderstorms are forecast.")
 
@@ -496,21 +596,67 @@ class WeatherBroker:
             recommendation = "unfavorable"
 
         if not reasons:
-            reasons.append("No significant weather-related travel concerns detected.")
+            # Phrased against what was actually checked. The old wording claimed
+            # a clean bill of health even when most inputs were absent.
+            checked = len(signals) - len(missing)
+            reasons.append(
+                f"No weather-related travel concerns in the {checked} forecast "
+                "signal(s) available for this date."
+            )
+
+        if missing:
+            reasons.append(
+                "Reduced confidence: the provider returned no "
+                + ", ".join(missing)
+                + " for this date."
+            )
 
         return {
             "location": forecast_result["location"],
             "date": forecast["date"],
             "score": score,
             "recommendation": recommendation,
+            "confidence": "low" if missing else "moderate",
             "conditions": forecast["conditions"],
             "temperature_high_f": high,
             "temperature_low_f": low,
             "precipitation_probability_percent": probability,
             "max_wind_gusts_mph": gusts,
+            "missing_signals": missing,
             "reasoning": reasons,
             "source": "Open-Meteo",
         }
+
+    @staticmethod
+    def _days_needed(target_date: str | None) -> int:
+        """Smallest forecast window that is certain to contain target_date.
+
+        Both prediction tools used to request the full 16 days no matter what
+        was asked, then read a single row out of the result - roughly sixteen
+        times the payload needed to answer "should I bring an umbrella today?",
+        on an API whose free tier is metered by data volume.
+
+        The cushion matters more than the saving. Open-Meteo returns dates in
+        the *location's* local timezone (timezone=auto), while the caller's
+        date almost always comes from the agent's clock. Asking for exactly
+        `delta` days would put a target date one timezone west of the caller
+        just past the end of the window, and the user would be told their date
+        was out of range when it was not. Three spare days absorbs that skew
+        and any date arithmetic the model does slightly wrong.
+        """
+        if target_date is None:
+            return 1
+
+        try:
+            requested = date.fromisoformat(target_date)
+        except (TypeError, ValueError):
+            # Malformed input is not this helper's error to report; ask for the
+            # full range and let _select_forecast_date raise the precise
+            # "Date must use YYYY-MM-DD format." message.
+            return MAX_FORECAST_DAYS
+
+        delta = (requested - datetime.now(UTC).date()).days
+        return max(1, min(MAX_FORECAST_DAYS, delta + 3))
 
     @staticmethod
     def _value_at(

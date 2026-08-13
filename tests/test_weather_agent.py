@@ -1,11 +1,16 @@
-"""Tests for agent configuration helpers."""
+"""Tests for agent configuration helpers and the HTTP request surface."""
 
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from agent import weather_agent
+
+# raise_server_exceptions=False so an unhandled exception surfaces as the 500
+# a real client would receive, instead of being re-raised into the test.
+client = TestClient(weather_agent.app, raise_server_exceptions=False)
 
 
 def test_load_system_prompt_is_non_empty() -> None:
@@ -61,3 +66,103 @@ def test_system_prompt_path_is_agent_local() -> None:
     assert weather_agent.SYSTEM_PROMPT_PATH == (
         Path(weather_agent.__file__).resolve().parent / "system_prompt.md"
     )
+
+
+# --------------------------------------------------------------------------
+# HTTP surface
+# --------------------------------------------------------------------------
+
+
+def test_healthz_needs_no_external_call() -> None:
+    """Health must not depend on MCP or model serving, or it reports their
+    outages as its own and the platform restarts a perfectly healthy app."""
+    for path in ("/healthz", "/api/healthz"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.json()["status"] == "ok"
+
+
+@pytest.mark.parametrize("blank", ["   ", "\t", "\n\n"])
+def test_whitespace_only_question_is_a_422_not_a_500(blank: str) -> None:
+    """Field(min_length=1) accepts "   ".
+
+    The blank then reached ask_weather_agent, raised ValueError, and FastAPI
+    turned that into a bare `500 Internal Server Error` with no body at all -
+    the caller was told nothing about what they had done wrong.
+    """
+    response = client.post("/api/ask", json={"question": blank})
+
+    assert response.status_code == 422
+    assert "non-whitespace" in response.text
+
+
+def test_missing_question_field_is_rejected_by_the_schema() -> None:
+    assert client.post("/api/ask", json={}).status_code == 422
+
+
+def test_dependency_failure_is_a_structured_502() -> None:
+    """MCP down, endpoint down, expired token - all used to be an empty 500.
+
+    502 is the accurate code: this service is up and answering, and reporting
+    that something it depends on is not.
+    """
+    with patch.object(
+        weather_agent,
+        "ask_weather_agent",
+        side_effect=RuntimeError("MCP server unreachable"),
+    ):
+        response = client.post("/api/ask", json={"question": "weather in Chicago?"})
+
+    assert response.status_code == 502
+    body = response.json()
+    assert body["error"]
+    assert "MCP server unreachable" in body["detail"]
+    # Enough to diagnose, without shipping frames or paths to the caller.
+    assert "Traceback" not in response.text
+    assert "weather_agent.py" not in response.text
+
+
+def test_successful_answer_is_returned_verbatim() -> None:
+    payload = {
+        "answer": "Clear and 72F in Austin.",
+        "mcp_server_url": "https://example.databricksapps.com/mcp",
+        "model": "databricks-meta-llama-3-3-70b-instruct",
+    }
+
+    with patch.object(
+        weather_agent, "ask_weather_agent", new=AsyncMock(return_value=payload)
+    ):
+        response = client.post("/api/ask", json={"question": "weather in Austin?"})
+
+    assert response.status_code == 200
+    assert response.json() == payload
+
+
+def test_question_is_stripped_before_it_reaches_the_agent() -> None:
+    """Validation normalizes in one place, so the agent never re-trims."""
+    seen: list[str] = []
+
+    async def capture(question: str) -> dict[str, str]:
+        seen.append(question)
+        return {"answer": "ok", "mcp_server_url": "u", "model": "m"}
+
+    with patch.object(weather_agent, "ask_weather_agent", new=capture):
+        client.post("/api/ask", json={"question": "  weather in Denver?  "})
+
+    assert seen == ["weather in Denver?"]
+
+
+def test_system_prompt_is_read_once_per_process() -> None:
+    """It ships inside the app bundle and cannot change while the process is
+    alive, so re-reading it per question was disk traffic in the request path."""
+    weather_agent._cached_system_prompt.cache_clear()
+
+    with patch.object(
+        weather_agent, "load_system_prompt", return_value="prompt"
+    ) as loader:
+        weather_agent._cached_system_prompt()
+        weather_agent._cached_system_prompt()
+        weather_agent._cached_system_prompt()
+
+    loader.assert_called_once()
+    weather_agent._cached_system_prompt.cache_clear()
