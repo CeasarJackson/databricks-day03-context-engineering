@@ -1,0 +1,9 @@
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+openai-agents>=0.17,<1
+mcp>=1.27,<2
+databricks-openai>=0.9
+databricks-sdk>=0.60
+pydantic>=2.12,<2.13
+typing-extensions>=4.7.1,<=4.15.0
+cryptography>=43,<50

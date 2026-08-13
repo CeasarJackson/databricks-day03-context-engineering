@@ -1,0 +1,9 @@
+command:
+  - python
+  - weather_agent.py
+
+env:
+  - name: DATABRICKS_MODEL
+    value: databricks-claude-sonnet-4-5
+  - name: LOG_LEVEL
+    value: INFO

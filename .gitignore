@@ -30,3 +30,4 @@ logs/
 
 # Submission archives
 submission/**/*.zip
+.venv-agent/
