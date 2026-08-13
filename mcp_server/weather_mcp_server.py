@@ -51,6 +51,8 @@ _COLORS = {
 }
 _RESET = "\033[0m"
 
+PASS_LEVEL = 25
+logging.addLevelName(PASS_LEVEL, "PASS")
 logging.addLevelName(logging.WARNING, "WARN")
 logging.addLevelName(logging.ERROR, "FAIL")
 
@@ -114,16 +116,30 @@ def _tool_result(tool: str, call, *args: Any) -> dict[str, Any]:
     bug worth seeing, so it is logged in full server-side and reported to the
     caller as one sanitized line: the agent cannot act on a traceback, and
     feeding it one invites the model to narrate the internals back to the user.
+
+    Every invocation is logged, not only the failures. The first version logged
+    inside the `except` branches only, which made the app log a record of what
+    went WRONG rather than of what ran - and the assignment asks for the
+    agent's tool-calling to be demonstrated. A capture run that exercised all
+    four tools produced three log lines, all errors, and the two derived-
+    judgment tools left no trace at all despite having clearly executed. The
+    log is the only place tool calls are observable, since /api/ask returns
+    just the final text.
     """
+    # Arguments are location names and dates - no credentials pass through
+    # here, so logging them is safe and makes the record self-explanatory.
+    call_args = ", ".join(repr(a) for a in args if a is not None)
+    logger.info("-> %s(%s)", tool, call_args)
+
     try:
-        return {"ok": True, "data": call(*args)}
+        result = call(*args)
     except WeatherBrokerError as exc:
         # Expected and already phrased for a human. INFO, not FAIL - a
         # misspelled city is not a service problem.
-        logger.info("%s: %s", tool, exc)
+        logger.info("<- %s: %s", tool, exc)
         return _error_response(exc)
     except Exception:
-        logger.exception("%s failed unexpectedly with args=%r", tool, args)
+        logger.exception("<- %s failed unexpectedly with args=%r", tool, args)
         return {
             "ok": False,
             "error": (
@@ -131,6 +147,34 @@ def _tool_result(tool: str, call, *args: Any) -> dict[str, Any]:
                 "details; please retry, and report this if it persists."
             ),
         }
+
+    # Summarize rather than dump: a 16-day forecast is thousands of characters
+    # and the useful facts are which place, which day, and what was decided.
+    logger.log(PASS_LEVEL, "<- %s ok%s", tool, _summarize(result))
+    return {"ok": True, "data": result}
+
+
+def _summarize(result: Any) -> str:
+    """One-line digest of a tool result, for the log only.
+
+    Deliberately defensive: this runs on the success path of every tool call,
+    and a formatting mistake here must never be what turns a good answer into
+    an error.
+    """
+    if not isinstance(result, dict):
+        return ""
+
+    parts: list[str] = []
+    location = result.get("location")
+    if isinstance(location, dict) and location.get("display_name"):
+        parts.append(str(location["display_name"]))
+    for key in ("date", "days", "recommendation", "score", "confidence"):
+        if result.get(key) is not None:
+            parts.append(f"{key}={result[key]}")
+    if result.get("missing_signals"):
+        parts.append(f"missing={','.join(result['missing_signals'])}")
+
+    return f" [{'; '.join(parts)}]" if parts else ""
 
 
 @mcp.tool()

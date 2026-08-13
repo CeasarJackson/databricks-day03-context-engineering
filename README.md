@@ -72,7 +72,7 @@ three; the fourth is one of the listed stretch capabilities.
 | `get_current_weather` | `(location: str)` | Temperature, apparent temperature, humidity, precipitation, WMO condition, wind speed/direction/gusts, plus the resolved location. |
 | `get_forecast` | `(location: str, days: int = 5)` | Normalized daily records for 1–16 days: high/low, apparent high/low, precipitation probability and amount, max wind and gusts, condition. |
 | `predict_umbrella_needed` | `(location: str, target_date: str \| None = None)` | **Derived judgment.** Scores three signals — precipitation probability ≥ 40% (+2), a wet WMO code (+2), measurable precipitation (+1) — into *unlikely* (0–1), *recommended* (2–3), or *strongly recommended* (4–5), and returns the reasoning behind the number. |
-| `get_travel_recommendation` | `(location: str, target_date: str \| None = None)` | **Derived judgment.** Starts at 100 and subtracts for precipitation probability (−20 / −5), heat ≥ 95°F (−15), freezing lows (−15), gusts ≥ 30 mph (−10), and thunderstorms (−10), mapping the result to *favorable* → *unfavorable*. |
+| `get_travel_recommendation` | `(location: str, target_date: str \| None = None)` | **Derived judgment.** Starts at 100 and subtracts, mapping the result to *favorable* → *unfavorable*. Temperature and wind penalties are **graduated** so severity is reflected rather than flattened: heat −45/−15/−5 at 105/95/88°F, cold −45/−15/−5 at 10/32/40°F, gusts −25/−10 at 50/30 mph. Precipitation probability −20/−5 at 60/40%, thunderstorms −10. Only the most severe tier in each family fires. |
 
 Every tool returns the same envelope, so the agent has one shape to reason
 about:
@@ -81,6 +81,21 @@ about:
 { "ok": true,  "data": { ... } }
 { "ok": false, "error": "Could not resolve location: 'Zzyzxville'" }
 ```
+
+### Scoring calibration
+
+The temperature and wind penalties were originally single-tier — one −15 for
+`high >= 95`, one −15 for `low <= 32`, one −10 for `gusts >= 30`. That made
+95°F and 115°F cost exactly the same, and it showed up in a real capture run:
+Austin at ~105°F scored **85, "favorable"**, and the agent correctly reported
+that the weather was fine for being outside on a day the National Weather
+Service classifies as dangerous. The tool's arithmetic was self-consistent;
+its model of the world was not.
+
+Cutoffs now follow NWS heat/cold guidance rather than taste, and the same day
+scores **55, "use caution"**. A side effect worth noting: with graduated tiers
+the penalties can exceed 100, so the `max(0, score)` floor is reachable — it
+previously was not, and the worst weather imaginable bottomed out at 30/100.
 
 ### Handling of missing data
 
@@ -271,7 +286,7 @@ git diff --check
 Verified results:
 
 ```text
-79 passed
+95 passed
 No broken requirements found.
 ```
 

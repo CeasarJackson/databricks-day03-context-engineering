@@ -47,6 +47,7 @@ from unittest.mock import patch
 import pytest
 
 from mcp_server.weather_broker import (
+    HEAT_PENALTIES,
     MAX_FORECAST_DAYS,
     WeatherBroker,
     WeatherBrokerError,
@@ -374,33 +375,117 @@ def test_travel_penalties_accumulate() -> None:
     assert len(result["reasoning"]) == 4
 
 
-def test_worst_possible_weather_scores_thirty_not_zero() -> None:
-    """Documents a real property of the scale: it cannot reach 0.
+def test_worst_possible_weather_bottoms_out_at_zero() -> None:
+    """Every penalty at its most severe tier now exceeds 100, so the clamp bites.
 
-    Every penalty firing at once costs 20 + 15 + 15 + 10 + 10 = 70, so the
-    floor is 30 and the `max(0, score)` clamp is unreachable. That is worth
-    pinning down rather than leaving implied: a "0-100 suitability score" whose
-    worst case is 30 will read as milder than it is if anyone maps it onto a
-    percentage. Change the weights if the range should be wider - this test
-    exists so that change is deliberate rather than accidental.
+    This test previously asserted a score of 30 and documented that `max(0,
+    score)` was unreachable dead code - the single-tier penalties summed to
+    only 70. That was a symptom, not a design: it meant the very worst weather
+    imaginable still scored 30/100.
     """
     broker = broker_with(
         GEOCODING_HIT,
         daily_payload(
             ["2026-08-13"],
-            weather_code=[99],  # thunderstorm with heavy hail
-            temperature_2m_max=[110.0],
-            temperature_2m_min=[20.0],
-            precipitation_probability_max=[100],
-            wind_gusts_10m_max=[80.0],
+            weather_code=[99],  # thunderstorm with heavy hail   -10
+            temperature_2m_max=[110.0],  # dangerous heat        -45
+            temperature_2m_min=[20.0],  # freezing               -15
+            precipitation_probability_max=[100],  # high precip  -20
+            wind_gusts_10m_max=[80.0],  # damaging gusts         -25
         ),
     )
 
     result = broker.get_travel_recommendation("Chicago, IL")
 
-    assert result["score"] == 30
+    assert result["score"] == 0
     assert result["recommendation"] == "unfavorable"
     assert len(result["reasoning"]) == 5
+
+
+@pytest.mark.parametrize(
+    ("high", "expected_score", "expected_category"),
+    [
+        (85.0, 100, "favorable"),
+        (90.0, 95, "favorable"),
+        (98.0, 85, "favorable"),
+        (105.0, 55, "use caution"),
+        (115.0, 55, "use caution"),
+    ],
+)
+def test_heat_penalty_is_graduated(
+    high: float, expected_score: int, expected_category: str
+) -> None:
+    """105F must not score the same as 95F.
+
+    The regression this fixes was visible in a real capture: Austin at ~105F
+    scored 85 and the agent reported the weather as favorable for being
+    outside, on a day the NWS classifies as dangerous. The tool's arithmetic
+    was self-consistent; its model of the world was not.
+    """
+    broker = broker_with(
+        GEOCODING_HIT,
+        daily_payload(
+            ["2026-08-13"],
+            weather_code=[0],
+            temperature_2m_max=[high],
+            temperature_2m_min=[70.0],
+            precipitation_probability_max=[0],
+            wind_gusts_10m_max=[5.0],
+        ),
+    )
+
+    result = broker.get_travel_recommendation("Chicago, IL")
+
+    assert result["score"] == expected_score
+    assert result["recommendation"] == expected_category
+
+
+@pytest.mark.parametrize(
+    ("low", "expected_score"),
+    [(60.0, 100), (38.0, 95), (28.0, 85), (5.0, 55)],
+)
+def test_cold_penalty_is_graduated(low: float, expected_score: int) -> None:
+    broker = broker_with(
+        GEOCODING_HIT,
+        daily_payload(
+            ["2026-08-13"],
+            weather_code=[0],
+            temperature_2m_max=[70.0],
+            temperature_2m_min=[low],
+            precipitation_probability_max=[0],
+            wind_gusts_10m_max=[5.0],
+        ),
+    )
+
+    assert broker.get_travel_recommendation("Chicago, IL")["score"] == expected_score
+
+
+@pytest.mark.parametrize(
+    ("gusts", "expected_score"),
+    [(15.0, 100), (35.0, 90), (65.0, 75)],
+)
+def test_wind_penalty_is_graduated(gusts: float, expected_score: int) -> None:
+    """Same single-tier flaw as heat: 30 mph and 80 mph used to cost the same."""
+    broker = broker_with(
+        GEOCODING_HIT,
+        daily_payload(
+            ["2026-08-13"],
+            weather_code=[0],
+            temperature_2m_max=[70.0],
+            temperature_2m_min=[55.0],
+            precipitation_probability_max=[0],
+            wind_gusts_10m_max=[gusts],
+        ),
+    )
+
+    assert broker.get_travel_recommendation("Chicago, IL")["score"] == expected_score
+
+
+def test_only_the_most_severe_tier_fires() -> None:
+    """A 110F day is charged once, not once per tier it passes on the way up."""
+    assert WeatherBroker._graduated_penalty(110.0, HEAT_PENALTIES, "above")[0] == 45
+    assert WeatherBroker._graduated_penalty(96.0, HEAT_PENALTIES, "above")[0] == 15
+    assert WeatherBroker._graduated_penalty(70.0, HEAT_PENALTIES, "above") == (0, "")
 
 
 def test_missing_signals_do_not_produce_a_perfect_travel_score() -> None:

@@ -68,6 +68,37 @@ WMO_CODES: dict[int, str] = {
 }
 
 
+# Travel-suitability penalties, as (threshold, points, phrasing).
+#
+# These were single-tier - one -15 for "high >= 95" and one -15 for
+# "low <= 32" - which meant 95F and 115F cost exactly the same. A real capture
+# run put Austin at 105F and the tool returned a score of 85, "favorable"; the
+# agent faithfully reported that being outside would be fine, on a day the
+# National Weather Service classifies as dangerous. The tool was not wrong
+# about its own arithmetic, it was wrong about the world.
+#
+# Cutoffs follow the NWS heat/cold guidance rather than taste: 90F is
+# "caution", 103F+ is "danger", and sustained sub-freezing is where frostbite
+# risk begins. Ordered hottest-first / coldest-first; the first match wins.
+HEAT_PENALTIES: tuple[tuple[float, int, str], ...] = (
+    (105.0, 45, "Dangerous heat with a high near {value}\u00b0F."),
+    (95.0, 15, "Very hot conditions with a high near {value}\u00b0F."),
+    (88.0, 5, "Hot conditions with a high near {value}\u00b0F."),
+)
+
+COLD_PENALTIES: tuple[tuple[float, int, str], ...] = (
+    (10.0, 45, "Dangerous cold with a low near {value}\u00b0F."),
+    (32.0, 15, "Freezing conditions with a low near {value}\u00b0F."),
+    (40.0, 5, "Cold conditions with a low near {value}\u00b0F."),
+)
+
+# Same flaw, same fix: 30 mph and 80 mph gusts previously cost the same 10.
+WIND_PENALTIES: tuple[tuple[float, int, str], ...] = (
+    (50.0, 25, "Damaging wind gusts may reach {value} mph."),
+    (30.0, 10, "Strong wind gusts may reach {value} mph."),
+)
+
+
 class WeatherBrokerError(RuntimeError):
     """Raised when weather data cannot be resolved or retrieved cleanly."""
 
@@ -497,6 +528,11 @@ class WeatherBroker:
         The score begins at 100 and applies penalties for precipitation,
         extreme temperature, strong winds, and thunderstorms.
 
+        Temperature and wind penalties are graduated, not binary: 105°F costs
+        far more than 95°F, and 60 mph gusts cost more than 30. Only the
+        most severe matching tier fires. See HEAT_PENALTIES, COLD_PENALTIES and
+        WIND_PENALTIES for the cutoffs and their rationale.
+
         Because the score only ever subtracts, a missing signal cannot be
         treated as a zero - that would read as "no concern" and leave the
         score at a perfect 100. Missing signals are listed in
@@ -562,21 +598,27 @@ class WeatherBroker:
 
         if high is None:
             missing.append("daytime high")
-        elif high >= 95:
-            score -= 15
-            reasons.append(f"Very hot conditions with a high near {high}°F.")
+        else:
+            penalty, reason = self._graduated_penalty(high, HEAT_PENALTIES, "above")
+            score -= penalty
+            if reason:
+                reasons.append(reason)
 
         if low is None:
             missing.append("overnight low")
-        elif low <= 32:
-            score -= 15
-            reasons.append(f"Freezing conditions with a low near {low}°F.")
+        else:
+            penalty, reason = self._graduated_penalty(low, COLD_PENALTIES, "below")
+            score -= penalty
+            if reason:
+                reasons.append(reason)
 
         if gusts is None:
             missing.append("wind gusts")
-        elif gusts >= 30:
-            score -= 10
-            reasons.append(f"Strong wind gusts may reach {gusts} mph.")
+        else:
+            penalty, reason = self._graduated_penalty(gusts, WIND_PENALTIES, "above")
+            score -= penalty
+            if reason:
+                reasons.append(reason)
 
         if weather_code is None:
             missing.append("weather condition code")
@@ -626,6 +668,29 @@ class WeatherBroker:
             "reasoning": reasons,
             "source": "Open-Meteo",
         }
+
+    @staticmethod
+    def _graduated_penalty(
+        value: float,
+        tiers: tuple[tuple[float, int, str], ...],
+        direction: str,
+    ) -> tuple[int, str]:
+        """Return (points, reason) for the first tier `value` crosses.
+
+        Tiers are ordered most-severe first and only one fires, so a 110F day
+        is charged the dangerous-heat penalty once rather than accumulating
+        every tier beneath it.
+
+        `direction` says which way the comparison runs: "above" for heat and
+        wind, where a bigger number is worse, "below" for cold. Passing the
+        direction explicitly rather than inferring it from the tier ordering
+        keeps the cold table readable as ascending temperatures.
+        """
+        for threshold, points, template in tiers:
+            crossed = value >= threshold if direction == "above" else value <= threshold
+            if crossed:
+                return points, template.format(value=value)
+        return 0, ""
 
     @staticmethod
     def _days_needed(target_date: str | None) -> int:
