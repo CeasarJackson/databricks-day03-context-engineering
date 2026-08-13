@@ -31,10 +31,18 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from mcp_server.weather_broker import WeatherBroker, WeatherBrokerError
+try:
+    from mcp_server.weather_broker import WeatherBroker, WeatherBrokerError
+except ModuleNotFoundError:
+    from weather_broker import WeatherBroker, WeatherBrokerError
 
 HOST = os.getenv("HOST", "0.0.0.0")
-PORT = int(os.getenv("PORT", "8000"))
+PORT = int(
+    os.getenv(
+        "DATABRICKS_APP_PORT",
+        os.getenv("PORT", "8000"),
+    )
+)
 
 mcp = FastMCP(
     "weather-prediction-service",
