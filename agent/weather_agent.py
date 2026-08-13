@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -159,6 +160,37 @@ def _cached_system_prompt() -> str:
     return load_system_prompt()
 
 
+def build_instructions(today: date | None = None) -> str:
+    """System prompt plus today's date, which the model otherwise cannot know.
+
+    A language model has no clock. Asked "will it rain in Chicago tomorrow?",
+    it cannot turn "tomorrow" into the YYYY-MM-DD that predict_umbrella_needed
+    wants - and the observed behaviour was exactly that: rather than call the
+    tool, the agent replied "I need to know the current date to properly format
+    the date for tomorrow. Please tell me the current date, and I will try
+    again." A correct, well-behaved refusal, and a useless answer.
+
+    Almost every real weather question is phrased relatively - tomorrow, this
+    weekend, Friday - so without this the two derived-judgment tools are close
+    to unreachable. The date is appended rather than baked into
+    system_prompt.md because the file is a static asset and the date is not.
+    """
+    stamp = today or datetime.now(UTC).date()
+    return (
+        f"{_cached_system_prompt()}\n\n"
+        "## Current date\n\n"
+        f"Today is {stamp.isoformat()} ({stamp.strftime('%A, %d %B %Y')}), UTC.\n\n"
+        "Resolve relative dates against it before calling a tool:\n\n"
+        f'- "today" -> {stamp.isoformat()}\n'
+        f'- "tomorrow" -> {(stamp + timedelta(days=1)).isoformat()}\n'
+        '- a weekday or "this weekend" -> the next occurrence of that day\n\n'
+        "Never ask the user what today's date is; you have it. If a tool needs "
+        "target_date, compute it. Omitting target_date means the first "
+        'available forecast day, which is today - use that for "today" and '
+        '"right now" rather than passing a date.'
+    )
+
+
 @lru_cache(maxsize=1)
 def _configure_openai_client() -> WorkspaceClient:
     """Build the Databricks-backed OpenAI client once, and return the workspace.
@@ -188,7 +220,7 @@ async def ask_weather_agent(question: str) -> dict[str, Any]:
     workspace_client = _configure_openai_client()
     mcp_server_url = resolve_mcp_server_url(workspace_client)
     model_name = get_model_name()
-    instructions = _cached_system_prompt()
+    instructions = build_instructions()
 
     LOGGER.info(
         "Running weather agent with model %s against MCP server %s",

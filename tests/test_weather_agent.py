@@ -1,5 +1,6 @@
 """Tests for agent configuration helpers and the HTTP request surface."""
 
+from datetime import date
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -166,3 +167,38 @@ def test_system_prompt_is_read_once_per_process() -> None:
 
     loader.assert_called_once()
     weather_agent._cached_system_prompt.cache_clear()
+
+
+# --------------------------------------------------------------------------
+# Date injection
+# --------------------------------------------------------------------------
+
+
+def test_instructions_carry_today_and_tomorrow() -> None:
+    """Without this the agent cannot answer any relative-date question.
+
+    Observed before the fix: asked "will it rain in Chicago tomorrow?", the
+    agent replied "I need to know the current date to properly format the date
+    for tomorrow" and never called predict_umbrella_needed at all.
+    """
+    text = weather_agent.build_instructions(date(2026, 8, 13))
+
+    assert "2026-08-13" in text
+    assert "2026-08-14" in text
+    assert "Thursday" in text
+    assert "Never ask the user what today's date is" in text
+
+
+def test_instructions_still_contain_the_base_prompt() -> None:
+    """The date is appended to the prompt, never a replacement for it."""
+    text = weather_agent.build_instructions(date(2026, 8, 13))
+
+    assert "Weather Prediction Agent" in text
+    assert "Never hallucinate" in text
+    assert text.startswith(weather_agent.load_system_prompt()[:80])
+
+
+def test_instructions_default_to_today() -> None:
+    from datetime import UTC, datetime
+
+    assert datetime.now(UTC).date().isoformat() in weather_agent.build_instructions()

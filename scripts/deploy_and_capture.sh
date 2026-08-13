@@ -215,10 +215,14 @@ try:
     app = json.load(sys.stdin)
 except Exception:
     print("UNKNOWN"); raise SystemExit
-if os.environ["WHICH"] == "compute":
+which = os.environ["WHICH"]
+deployment = app.get("active_deployment") or {}
+if which == "compute":
     print((app.get("compute_status") or {}).get("state") or "UNKNOWN")
+elif which == "deployment_id":
+    print(deployment.get("deployment_id") or "NONE")
 else:
-    print(((app.get("active_deployment") or {}).get("status") or {}).get("state") or "NONE")
+    print((deployment.get("status") or {}).get("state") or "NONE")
 ' 2>/dev/null || printf 'UNKNOWN'
 }
 
@@ -244,6 +248,8 @@ ensure_app_running() {
     fi
 
     log_warn "${app} is ${state} - starting it (cold start takes a minute or two)"
+    local started_at
+    started_at="$(date +%s)"
     if ! databricks apps start "${app}" >/dev/null 2>&1; then
         # Not fatal on its own: the app may already be STARTING from an earlier
         # attempt, in which case the poll below still succeeds.
@@ -254,7 +260,11 @@ ensure_app_running() {
         state="$(app_state "${app}" compute)"
         case "${state}" in
             ACTIVE)
-                log_ok "${app} is running after ${waited}s"
+                # Report wall-clock, not poll-loop time. `databricks apps start`
+                # blocks until the app is up, so the loop often finds ACTIVE on
+                # its first look and the old message said "running after 0s"
+                # after a two-minute wait.
+                log_ok "${app} is running after $(( $(date +%s) - started_at ))s"
                 return 0
                 ;;
             ERROR)
@@ -278,21 +288,36 @@ ensure_app_running() {
 # step races the rebuild and records the previous container's answers.
 wait_for_app() {
     local app="$1"
+    local previous_id="${2:-}"
     local waited=0
-    local state
+    local state current_id
 
     if [[ "${DRY_RUN}" != "0" ]]; then
-        log_info "[DRY_RUN] Would poll ${app} until SUCCEEDED (max ${POLL_MAX_SECONDS}s)"
+        log_info "[DRY_RUN] Would poll ${app} until a NEW deployment SUCCEEDED"
         return 0
     fi
 
     log_info "Waiting for ${app} to finish deploying (max ${POLL_MAX_SECONDS}s)"
     while (( waited < POLL_MAX_SECONDS )); do
         state="$(app_state "${app}" deployment)"
+        current_id="$(app_state "${app}" deployment_id)"
+
+        # Watching the STATE alone is not enough, and getting this wrong is how
+        # the first successful-looking run lied. `databricks apps start` kicks
+        # off its own deployment of whatever source was already in the
+        # workspace. If the script then polls for "SUCCEEDED", it sees THAT
+        # deployment finish and reports a win - while the code just uploaded by
+        # `sync` was never deployed at all. The deployment id has to change
+        # before a SUCCEEDED means what we want it to mean.
+        if [[ -n "${previous_id}" && "${current_id}" == "${previous_id}" ]]; then
+            sleep "${POLL_INTERVAL_SECONDS}"
+            waited=$(( waited + POLL_INTERVAL_SECONDS ))
+            continue
+        fi
 
         case "${state}" in
             SUCCEEDED)
-                log_ok "${app} deployment SUCCEEDED after ${waited}s"
+                log_ok "${app} deployment ${current_id} SUCCEEDED after ${waited}s"
                 return 0
                 ;;
             FAILED|ERROR|CANCELLED)
@@ -318,12 +343,39 @@ deploy_app() {
 
     log_info "Deploying ${app} from ${source_dir}/"
 
-    # Order matters: sync uploads the source, but the deploy call is rejected
-    # outright unless the app is already RUNNING, so start it first.
+    # Order matters. `apps deploy` is rejected unless the app is RUNNING, so it
+    # has to be started first - but starting it triggers a deployment of the
+    # source already in the workspace, and a second deploy is rejected while
+    # that one is in flight ("there is an active deployment in progress").
+    # So: start, let the start's own deployment settle, THEN sync and deploy.
     ensure_app_running "${app}" || return 1
+
+    if [[ "${DRY_RUN}" == "0" ]]; then
+        log_info "Letting any deployment triggered by the start settle"
+        wait_for_app "${app}" "" || return 1
+    fi
+
     run databricks sync "${PROJECT_ROOT}/${source_dir}" "${workspace_path}"
-    run databricks apps deploy "${app}" --source-code-path "${workspace_path}"
-    wait_for_app "${app}" || return 1
+
+    # Record which deployment is current, so the wait below can insist on a
+    # different one rather than re-reading this same SUCCEEDED.
+    local before_id=""
+    if [[ "${DRY_RUN}" == "0" ]]; then
+        before_id="$(app_state "${app}" deployment_id)"
+        log_info "Current deployment is ${before_id}; deploying the synced source"
+    fi
+
+    # A failed deploy must be fatal. It previously was not: deploy_app is called
+    # as `deploy_app ... || return 1`, which disables set -e inside it, so a
+    # non-zero `apps deploy` was swallowed and the script sailed on to report
+    # success on somebody else's deployment.
+    if ! run databricks apps deploy "${app}" --source-code-path "${workspace_path}"; then
+        log_fail "\`databricks apps deploy ${app}\` failed - see the error above."
+        log_fail "Nothing was deployed from this sync. Re-run once the app settles."
+        return 1
+    fi
+
+    wait_for_app "${app}" "${before_id}" || return 1
 }
 
 deploy_all() {
