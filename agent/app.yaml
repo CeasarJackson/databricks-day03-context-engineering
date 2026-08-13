@@ -9,6 +9,9 @@ env:
   - name: DATABRICKS_MODEL
     valueFrom: serving-endpoint
 
+  - name: OPENAI_AGENTS_DISABLE_TRACING
+    value: "1"
+
   - name: LOG_LEVEL
     value: "INFO"
 

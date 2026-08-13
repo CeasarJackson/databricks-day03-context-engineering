@@ -34,6 +34,7 @@ from agents import (
     Runner,
     set_default_openai_api,
     set_default_openai_client,
+    set_tracing_disabled,
 )
 from databricks.sdk import WorkspaceClient
 from databricks_openai import AsyncDatabricksOpenAI
@@ -49,8 +50,11 @@ logging.basicConfig(
 
 APP_DIR = Path(__file__).resolve().parent
 SYSTEM_PROMPT_PATH = APP_DIR / "system_prompt.md"
-DEFAULT_MODEL = "databricks-gpt-oss-120b"
+DEFAULT_MODEL = "databricks-meta-llama-3-3-70b-instruct"
 DEFAULT_LOCAL_MCP_URL = "http://127.0.0.1:8000/mcp"
+
+# Databricks provides model inference; do not export traces to OpenAI.
+set_tracing_disabled(True)
 
 app = FastAPI(
     title="Weather Prediction Agent",
