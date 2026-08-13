@@ -145,6 +145,7 @@ async def ask_weather_agent(question: str) -> dict[str, Any]:
 
 
 @app.get("/healthz")
+@app.get("/api/healthz")
 def healthz() -> dict[str, str]:
     """Return basic process health without making an external API call."""
     return {
@@ -154,6 +155,7 @@ def healthz() -> dict[str, str]:
 
 
 @app.post("/ask", response_model=AskResponse)
+@app.post("/api/ask", response_model=AskResponse)
 async def ask(request: AskRequest) -> AskResponse:
     """Answer a natural-language weather question through MCP tools."""
     result = await ask_weather_agent(request.question)
