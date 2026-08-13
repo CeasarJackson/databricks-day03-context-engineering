@@ -160,6 +160,23 @@ def _cached_system_prompt() -> str:
     return load_system_prompt()
 
 
+def weekend_dates(today: date) -> tuple[date, date]:
+    """Return the Saturday and Sunday that "this weekend" refers to.
+
+    Saturday-first arithmetic gets one case wrong that matters: asked on a
+    Sunday, `(5 - weekday) % 7` skips six days ahead to *next* Saturday, so
+    "is the weather good this weekend?" would be answered about a weekend
+    seven days away. On a Sunday, "this weekend" is the one you are standing
+    in, so the span is yesterday and today.
+    """
+    if today.weekday() == 6:  # Sunday
+        return today - timedelta(days=1), today
+
+    days_until_saturday = (5 - today.weekday()) % 7
+    saturday = today + timedelta(days=days_until_saturday)
+    return saturday, saturday + timedelta(days=1)
+
+
 def build_instructions(today: date | None = None) -> str:
     """System prompt plus today's date, which the model otherwise cannot know.
 
@@ -176,18 +193,31 @@ def build_instructions(today: date | None = None) -> str:
     system_prompt.md because the file is a static asset and the date is not.
     """
     stamp = today or datetime.now(UTC).date()
+    saturday, sunday = weekend_dates(stamp)
+
     return (
         f"{_cached_system_prompt()}\n\n"
         "## Current date\n\n"
         f"Today is {stamp.isoformat()} ({stamp.strftime('%A, %d %B %Y')}), UTC.\n\n"
         "Resolve relative dates against it before calling a tool:\n\n"
-        f'- "today" -> {stamp.isoformat()}\n'
+        f'- "today", "right now" -> {stamp.isoformat()}\n'
         f'- "tomorrow" -> {(stamp + timedelta(days=1)).isoformat()}\n'
-        '- a weekday or "this weekend" -> the next occurrence of that day\n\n'
+        f'- "this weekend" -> {saturday.isoformat()} (Saturday) and '
+        f"{sunday.isoformat()} (Sunday)\n"
+        "- a named weekday -> its next occurrence on or after today\n\n"
         "Never ask the user what today's date is; you have it. If a tool needs "
         "target_date, compute it. Omitting target_date means the first "
         'available forecast day, which is today - use that for "today" and '
-        '"right now" rather than passing a date.'
+        '"right now" rather than passing a date.\n\n'
+        "### Spans of more than one day\n\n"
+        'A weekend is two days, not one. For "this weekend", "the next few '
+        'days", or any range, call the relevant tool once per day in the span '
+        "rather than picking a single day and treating it as the whole "
+        "period. Then lead with the most severe result - a weekend whose "
+        "Saturday is pleasant and whose Sunday is dangerously hot is not a "
+        "pleasant weekend, and answering from Saturday alone would tell the "
+        "user the opposite of what they need to hear. Name the day each fact "
+        "belongs to."
     )
 
 

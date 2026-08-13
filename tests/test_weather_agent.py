@@ -202,3 +202,50 @@ def test_instructions_default_to_today() -> None:
     from datetime import UTC, datetime
 
     assert datetime.now(UTC).date().isoformat() in weather_agent.build_instructions()
+
+
+# --------------------------------------------------------------------------
+# Weekend resolution
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("today", "expected_saturday"),
+    [
+        ("2026-08-10", "2026-08-15"),  # Monday
+        ("2026-08-13", "2026-08-15"),  # Thursday
+        ("2026-08-14", "2026-08-15"),  # Friday - the weekend is tomorrow
+        ("2026-08-15", "2026-08-15"),  # Saturday - the weekend is today
+        ("2026-08-16", "2026-08-15"),  # Sunday - the weekend started yesterday
+        ("2026-08-17", "2026-08-22"),  # Monday again - next weekend
+    ],
+)
+def test_weekend_dates_span_the_right_two_days(
+    today: str, expected_saturday: str
+) -> None:
+    """Sunday is the case worth pinning.
+
+    Saturday-first arithmetic - `(5 - weekday) % 7` - jumps six days ahead when
+    asked on a Sunday, so "how is the weather this weekend?" would be answered
+    about a weekend a full week away.
+    """
+    saturday, sunday = weather_agent.weekend_dates(date.fromisoformat(today))
+
+    assert saturday.isoformat() == expected_saturday
+    assert (sunday - saturday).days == 1
+    assert saturday.weekday() == 5
+    assert sunday.weekday() == 6
+
+
+def test_instructions_name_both_weekend_days() -> None:
+    """The observed failure: the agent resolved "this weekend" to Friday.
+
+    It then scored a single day whose high was below the dangerous-heat tier
+    and reported the whole weekend as favorable.
+    """
+    text = weather_agent.build_instructions(date(2026, 8, 13))
+
+    assert "2026-08-15 (Saturday)" in text
+    assert "2026-08-16 (Sunday)" in text
+    assert "A weekend is two days, not one." in text
+    assert "lead with the most severe result" in text

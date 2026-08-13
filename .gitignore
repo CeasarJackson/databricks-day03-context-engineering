@@ -31,3 +31,9 @@ logs/
 # Submission archives
 submission/**/*.zip
 .venv-agent/
+
+# Submission evidence is a deliverable, not a log. `*.log` above would
+# otherwise silently exclude the MCP tool-call record - which is the only
+# artifact proving which tools the agent actually invoked, since /api/ask
+# returns just the final answer.
+!submission/**/*.log
