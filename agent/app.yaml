@@ -5,9 +5,12 @@ command:
 env:
   - name: WEATHER_MCP_URL
     value: "https://day3-weather-mcp-7474645611261703.aws.databricksapps.com/mcp"
+
   - name: DATABRICKS_MODEL
-    value: "databricks-gpt-oss-120b"
+    valueFrom: serving-endpoint
+
   - name: LOG_LEVEL
     value: "INFO"
+
   - name: PYTHONUNBUFFERED
     value: "1"
