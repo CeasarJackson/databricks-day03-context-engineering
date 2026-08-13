@@ -1,0 +1,12 @@
+command:
+  - python
+  - -m
+  - mcp_server.weather_mcp_server
+
+env:
+  - name: PYTHONUNBUFFERED
+    value: "1"
+  - name: HOST
+    value: "0.0.0.0"
+  - name: PORT
+    value: "8000"
