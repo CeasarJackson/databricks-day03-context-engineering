@@ -29,8 +29,14 @@ import os
 from pathlib import Path
 from typing import Any
 
-from agents import Agent, Runner
+from agents import (
+    Agent,
+    Runner,
+    set_default_openai_api,
+    set_default_openai_client,
+)
 from databricks.sdk import WorkspaceClient
+from databricks_openai import AsyncDatabricksOpenAI
 from databricks_openai.agents import McpServer
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
@@ -43,7 +49,7 @@ logging.basicConfig(
 
 APP_DIR = Path(__file__).resolve().parent
 SYSTEM_PROMPT_PATH = APP_DIR / "system_prompt.md"
-DEFAULT_MODEL = "databricks-claude-sonnet-4-5"
+DEFAULT_MODEL = "databricks-gpt-oss-120b"
 DEFAULT_LOCAL_MCP_URL = "http://127.0.0.1:8000/mcp"
 
 app = FastAPI(
@@ -122,7 +128,17 @@ async def ask_weather_agent(question: str) -> dict[str, Any]:
     model_name = get_model_name()
     instructions = load_system_prompt()
 
-    LOGGER.info("Running weather agent against MCP server %s", mcp_server_url)
+    databricks_client = AsyncDatabricksOpenAI(
+        workspace_client=workspace_client,
+    )
+    set_default_openai_client(databricks_client)
+    set_default_openai_api("chat_completions")
+
+    LOGGER.info(
+        "Running weather agent with model %s against MCP server %s",
+        model_name,
+        mcp_server_url,
+    )
 
     async with McpServer(
         url=mcp_server_url,
