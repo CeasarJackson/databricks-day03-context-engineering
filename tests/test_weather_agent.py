@@ -249,3 +249,24 @@ def test_instructions_name_both_weekend_days() -> None:
     assert "2026-08-16 (Sunday)" in text
     assert "A weekend is two days, not one." in text
     assert "lead with the most severe result" in text
+
+
+def test_system_prompt_requires_derived_scores_and_confidence() -> None:
+    """Guard against dropping decision-support fields from agent responses."""
+    from pathlib import Path
+
+    prompt = (
+        Path(__file__).resolve().parents[1]
+        / "agent"
+        / "system_prompt.md"
+    ).read_text()
+
+    normalized = " ".join(prompt.lower().split())
+
+    # Travel recommendation contract.
+    assert "score, category, and confidence" in normalized
+    assert "required whenever the tool returns them" in normalized
+
+    # Umbrella recommendation contract.
+    assert "recommendation, numeric score, and confidence" in normalized
+    assert "do not omit these fields when the tool returns them" in normalized

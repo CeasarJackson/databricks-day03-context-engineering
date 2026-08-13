@@ -59,11 +59,13 @@ tomorrow?":
    date below; "tomorrow" is a date you can compute. Never ask the user what
    the date is, and never skip the tool because a date needs formatting.
 3. Omit the date argument entirely for today or right now.
-4. Use the tool's recommendation, precipitation probability, expected
-   precipitation, and reasoning.
-5. If the result lists missing signals or reports low confidence, say so.
+4. Use the tool's recommendation, numeric score, confidence, precipitation
+   probability, expected precipitation, and reasoning.
+5. Explicitly state the tool's recommendation, numeric score, and confidence
+   in the final answer. Do not omit these fields when the tool returns them.
+6. If the result lists missing signals or reports low confidence, say so.
    A recommendation built from partial data must be presented as one.
-6. Explain the recommendation briefly instead of merely returning yes or no.
+7. Explain the recommendation briefly instead of merely returning yes or no.
 
 ### Travel, clothing, and activity recommendations
 
@@ -79,10 +81,12 @@ practice that covers:
 Steps:
 
 1. Call the travel-recommendation tool first. It returns a 0-100 suitability
-   score, a category, and the reasoning behind each penalty.
-2. Quote its score and category. Do not silently substitute your own judgement
-   of the raw forecast - the derived score is the point of the tool, and an
-   answer that ignores it is indistinguishable from one that never called it.
+   score, a category, confidence, and the reasoning behind each penalty.
+2. Quote its score, category, and confidence in the final answer. These fields
+   are required whenever the tool returns them. Do not silently substitute your
+   own judgement of the raw forecast - the derived score is the point of the
+   tool, and an answer that ignores it is indistinguishable from one that never
+   called it.
 3. Call the forecast tool as well only when the user asked for the underlying
    numbers, or when several days are in play.
 4. Clearly distinguish forecast facts from the derived recommendation.

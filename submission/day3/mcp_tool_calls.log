@@ -1,130 +1,3 @@
-2026-08-13T15:28:46Z [BUILD] [INFO] Updated file: python/source_code/requirements.txt
-2026-08-13T15:28:46Z [BUILD] [INFO] Updated file: python/source_code/app.yaml
-2026-08-13T15:28:46Z [BUILD] [INFO] Requirements have not changed. Skipping installation.
-2026-08-13T15:28:46Z [BUILD] [INFO] Starting app with command: [python weather_mcp_server.py]
-2026-08-13T15:28:47Z [APP] /app/python/source_code/.venv/lib/python3.11/site-packages/pydantic_settings/sources/utils.py:47: IncompleteFieldDefinitionWarning: Field 'lifespan' has an incomplete definition: its annotation contains an unresolved forward reference, so settings sources may fail to correctly resolve its value. Call `model_rebuild()` on the model where the field is defined, once all the referenced types are defined.
-  warnings.warn(
-2026-08-13T15:28:47Z [APP] INFO:     Started server process [160]
-2026-08-13T15:28:47Z [APP] INFO:     Waiting for application startup.
-2026-08-13T15:28:47Z [APP] [08/13/26 15:28:47] INFO     StreamableHTTP       streamable_http_manager.py:143
-                             session manager                                    
-                             started                                            
-2026-08-13T15:28:47Z [APP] INFO:     Application startup complete.
-2026-08-13T15:28:47Z [APP] INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-2026-08-13T15:28:48Z [BUILD] [INFO] Deployment 01f1972baa6a1929b9483aa27c77b0ea ended in 3.171556348s
-2026-08-13T15:28:48Z [BUILD] [INFO] Deployment successful
-2026-08-13T15:29:03Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:03Z [APP] [08/13/26 15:29:03] INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:03Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 202 Accepted
-2026-08-13T15:29:03Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:03Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:03Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:03Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:06Z [APP] [08/13/26 15:29:06] INFO     Processing request of type            server.py:733
-                             CallToolRequest                                    
-2026-08-13T15:29:06Z [APP] 2026-08-13 15:29:06 INFO    -> get_current_weather('Austin, Texas')
-2026-08-13T15:29:07Z [APP] 2026-08-13 15:29:07 PASS    <- get_current_weather ok [Austin, Texas, United States]
-2026-08-13T15:29:07Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:07Z [APP] [08/13/26 15:29:07] INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:07Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:07Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:07Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:09Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:09Z [APP] [08/13/26 15:29:09] INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:09Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 202 Accepted
-2026-08-13T15:29:09Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:09Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:09Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:09Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:10Z [APP] [08/13/26 15:29:10] INFO     Processing request of type            server.py:733
-                             CallToolRequest                                    
-2026-08-13T15:29:10Z [APP] 2026-08-13 15:29:10 INFO    -> get_forecast('Denver, Colorado', 3)
-2026-08-13T15:29:10Z [APP] 2026-08-13 15:29:10 PASS    <- get_forecast ok [Denver, Colorado, United States; days=3]
-2026-08-13T15:29:10Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:10Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:10Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:10Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:10Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:14Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:14Z [APP] [08/13/26 15:29:14] INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:14Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 202 Accepted
-2026-08-13T15:29:14Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:14Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:14Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:14Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:15Z [APP] [08/13/26 15:29:15] INFO     Processing request of type            server.py:733
-                             CallToolRequest                                    
-2026-08-13T15:29:15Z [APP] 2026-08-13 15:29:15 INFO    -> predict_umbrella_needed('Chicago', '2026-08-14')
-2026-08-13T15:29:16Z [APP] 2026-08-13 15:29:16 PASS    <- predict_umbrella_needed ok [Chicago, Illinois, United States; date=2026-08-14; recommendation=umbrella strongly recommended; score=5; confidence=high]
-2026-08-13T15:29:16Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:16Z [APP] [08/13/26 15:29:16] INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:16Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:16Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:16Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:17Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:17Z [APP] [08/13/26 15:29:17] INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:17Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 202 Accepted
-2026-08-13T15:29:17Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:17Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:17Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:17Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:18Z [APP] [08/13/26 15:29:18] INFO     Processing request of type            server.py:733
-                             CallToolRequest                                    
-2026-08-13T15:29:18Z [APP] 2026-08-13 15:29:18 INFO    -> get_travel_recommendation('Austin', '2026-08-15')
-2026-08-13T15:29:18Z [APP] 2026-08-13 15:29:18 PASS    <- get_travel_recommendation ok [Austin, Texas, United States; date=2026-08-15; recommendation=use caution; score=55; confidence=moderate]
-2026-08-13T15:29:18Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:18Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:18Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:18Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:18Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:19Z [APP] [08/13/26 15:29:19] INFO     Processing request of type            server.py:733
-                             CallToolRequest                                    
-2026-08-13T15:29:19Z [APP] 2026-08-13 15:29:19 INFO    -> get_forecast('Austin', 2)
-2026-08-13T15:29:19Z [APP] 2026-08-13 15:29:19 PASS    <- get_forecast ok [Austin, Texas, United States; days=2]
-2026-08-13T15:29:19Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:19Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:19Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:19Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:19Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:23Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:23Z [APP] [08/13/26 15:29:23] INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:23Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 202 Accepted
-2026-08-13T15:29:23Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:23Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:23Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:23Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:24Z [APP] [08/13/26 15:29:24] INFO     Processing request of type            server.py:733
-                             CallToolRequest                                    
-2026-08-13T15:29:24Z [APP] 2026-08-13 15:29:24 INFO    -> get_current_weather('Zzyzxville, Fakeland')
-2026-08-13T15:29:24Z [APP] 2026-08-13 15:29:24 INFO    <- get_current_weather: Could not resolve location: 'Zzyzxville, Fakeland'
-2026-08-13T15:29:24Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:24Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:29:24Z [APP]                     INFO     Processing request of type            server.py:733
-                             ListToolsRequest                                   
-2026-08-13T15:29:24Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
-2026-08-13T15:29:24Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
-2026-08-13T15:54:56Z [BUILD] [INFO] Starting deployment 01f1972f52d51eda906054dbe7e28c59...
-2026-08-13T15:54:56Z [APP] INFO:     Shutting down
-2026-08-13T15:54:56Z [APP] INFO:     Waiting for application shutdown.
-2026-08-13T15:54:56Z [APP] [08/13/26 15:54:56] INFO     StreamableHTTP       streamable_http_manager.py:147
-                             session manager                                    
-                             shutting down                                      
-2026-08-13T15:54:56Z [APP] INFO:     Application shutdown complete.
-2026-08-13T15:54:56Z [APP] INFO:     Finished server process [160]
-2026-08-13T15:54:56Z [BUILD] [INFO] Downloading source code from /Workspace/Users/cc2113b5-bc78-4ce0-9049-badb5fd7d413/src/01f1972f52d51eda906054dbe7e28c59
-2026-08-13T15:54:57Z [BUILD] [INFO] Updated file: python/source_code/weather_broker.py
-2026-08-13T15:54:57Z [BUILD] [INFO] Updated file: python/source_code/weather_mcp_server.py
-2026-08-13T15:54:57Z [BUILD] [INFO] Updated file: python/source_code/__init__.py
 2026-08-13T15:54:57Z [BUILD] [INFO] Updated file: python/source_code/requirements.txt
 2026-08-13T15:54:57Z [BUILD] [INFO] Updated file: python/source_code/app.yaml
 2026-08-13T15:54:57Z [BUILD] [INFO] Requirements have not changed. Skipping installation.
@@ -240,3 +113,130 @@
                              ListToolsRequest                                   
 2026-08-13T15:55:33Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
 2026-08-13T15:55:33Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:14Z [BUILD] [INFO] Starting deployment 01f19732702e1e0f91f8836d292a20f3...
+2026-08-13T16:17:14Z [APP] INFO:     Shutting down
+2026-08-13T16:17:14Z [APP] INFO:     Waiting for application shutdown.
+2026-08-13T16:17:14Z [APP] [08/13/26 16:17:14] INFO     StreamableHTTP       streamable_http_manager.py:147
+                             session manager                                    
+                             shutting down                                      
+2026-08-13T16:17:14Z [APP] INFO:     Application shutdown complete.
+2026-08-13T16:17:14Z [APP] INFO:     Finished server process [189]
+2026-08-13T16:17:14Z [BUILD] [INFO] Downloading source code from /Workspace/Users/cc2113b5-bc78-4ce0-9049-badb5fd7d413/src/01f19732702e1e0f91f8836d292a20f3
+2026-08-13T16:17:15Z [BUILD] [INFO] Updated file: python/source_code/weather_broker.py
+2026-08-13T16:17:15Z [BUILD] [INFO] Updated file: python/source_code/weather_mcp_server.py
+2026-08-13T16:17:15Z [BUILD] [INFO] Updated file: python/source_code/__init__.py
+2026-08-13T16:17:15Z [BUILD] [INFO] Updated file: python/source_code/requirements.txt
+2026-08-13T16:17:15Z [BUILD] [INFO] Updated file: python/source_code/app.yaml
+2026-08-13T16:17:15Z [BUILD] [INFO] Requirements have not changed. Skipping installation.
+2026-08-13T16:17:15Z [BUILD] [INFO] Starting app with command: [python weather_mcp_server.py]
+2026-08-13T16:17:16Z [APP] /app/python/source_code/.venv/lib/python3.11/site-packages/pydantic_settings/sources/utils.py:47: IncompleteFieldDefinitionWarning: Field 'lifespan' has an incomplete definition: its annotation contains an unresolved forward reference, so settings sources may fail to correctly resolve its value. Call `model_rebuild()` on the model where the field is defined, once all the referenced types are defined.
+  warnings.warn(
+2026-08-13T16:17:16Z [APP] INFO:     Started server process [218]
+2026-08-13T16:17:16Z [APP] INFO:     Waiting for application startup.
+2026-08-13T16:17:16Z [APP] [08/13/26 16:17:16] INFO     StreamableHTTP       streamable_http_manager.py:143
+                             session manager                                    
+                             started                                            
+2026-08-13T16:17:16Z [APP] INFO:     Application startup complete.
+2026-08-13T16:17:16Z [APP] INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+2026-08-13T16:17:17Z [BUILD] [INFO] Deployment 01f19732702e1e0f91f8836d292a20f3 ended in 3.193396989s
+2026-08-13T16:17:17Z [BUILD] [INFO] Deployment successful
+2026-08-13T16:17:31Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:31Z [APP] [08/13/26 16:17:31] INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:31Z [APP] INFO:     10.140.56.42:0 - "POST /mcp HTTP/1.1" 202 Accepted
+2026-08-13T16:17:31Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:31Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:31Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:31Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:35Z [APP] [08/13/26 16:17:35] INFO     Processing request of type            server.py:733
+                             CallToolRequest                                    
+2026-08-13T16:17:35Z [APP] 2026-08-13 16:17:35 INFO    -> get_current_weather('Austin, Texas')
+2026-08-13T16:17:36Z [APP] 2026-08-13 16:17:36 PASS    <- get_current_weather ok [Austin, Texas, United States]
+2026-08-13T16:17:36Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:36Z [APP] [08/13/26 16:17:36] INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:36Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:36Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:36Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:37Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:37Z [APP] [08/13/26 16:17:37] INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:37Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 202 Accepted
+2026-08-13T16:17:37Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:37Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:37Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:37Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:38Z [APP] [08/13/26 16:17:38] INFO     Processing request of type            server.py:733
+                             CallToolRequest                                    
+2026-08-13T16:17:38Z [APP] 2026-08-13 16:17:38 INFO    -> get_forecast('Denver, Colorado', 3)
+2026-08-13T16:17:38Z [APP] 2026-08-13 16:17:38 PASS    <- get_forecast ok [Denver, Colorado, United States; days=3]
+2026-08-13T16:17:38Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:38Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:38Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:38Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:38Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:43Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:43Z [APP] [08/13/26 16:17:43] INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:43Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 202 Accepted
+2026-08-13T16:17:43Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:43Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:43Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:43Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:44Z [APP] [08/13/26 16:17:44] INFO     Processing request of type            server.py:733
+                             CallToolRequest                                    
+2026-08-13T16:17:44Z [APP] 2026-08-13 16:17:44 INFO    -> predict_umbrella_needed('Chicago', '2026-08-14')
+2026-08-13T16:17:44Z [APP] 2026-08-13 16:17:44 PASS    <- predict_umbrella_needed ok [Chicago, Illinois, United States; date=2026-08-14; recommendation=umbrella strongly recommended; score=5; confidence=high]
+2026-08-13T16:17:44Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:44Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:44Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:44Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:44Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:45Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:45Z [APP] [08/13/26 16:17:45] INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:45Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 202 Accepted
+2026-08-13T16:17:45Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:45Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:45Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:45Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:46Z [APP] [08/13/26 16:17:46] INFO     Processing request of type            server.py:733
+                             CallToolRequest                                    
+2026-08-13T16:17:46Z [APP] 2026-08-13 16:17:46 INFO    -> get_travel_recommendation('Austin', '2026-08-15')
+2026-08-13T16:17:46Z [APP] 2026-08-13 16:17:46 PASS    <- get_travel_recommendation ok [Austin, Texas, United States; date=2026-08-15; recommendation=use caution; score=55; confidence=moderate]
+2026-08-13T16:17:46Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:46Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:46Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:46Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:46Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:47Z [APP] [08/13/26 16:17:47] INFO     Processing request of type            server.py:733
+                             CallToolRequest                                    
+2026-08-13T16:17:47Z [APP] 2026-08-13 16:17:47 INFO    -> get_current_weather('Austin')
+2026-08-13T16:17:47Z [APP] 2026-08-13 16:17:47 PASS    <- get_current_weather ok [Austin, Texas, United States]
+2026-08-13T16:17:47Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:47Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:47Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:47Z [APP] INFO:     10.140.48.64:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:47Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:50Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:50Z [APP] [08/13/26 16:17:50] INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:50Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 202 Accepted
+2026-08-13T16:17:50Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:50Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:50Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:50Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:51Z [APP] [08/13/26 16:17:51] INFO     Processing request of type            server.py:733
+                             CallToolRequest                                    
+2026-08-13T16:17:51Z [APP] 2026-08-13 16:17:51 INFO    -> get_current_weather('Zzyzxville, Fakeland')
+2026-08-13T16:17:51Z [APP] 2026-08-13 16:17:51 INFO    <- get_current_weather: Could not resolve location: 'Zzyzxville, Fakeland'
+2026-08-13T16:17:51Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:51Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
+2026-08-13T16:17:51Z [APP]                     INFO     Processing request of type            server.py:733
+                             ListToolsRequest                                   
+2026-08-13T16:17:51Z [APP] INFO:     10.140.54.215:0 - "POST /mcp HTTP/1.1" 200 OK
+2026-08-13T16:17:51Z [APP]                     INFO     Terminating session: None    streamable_http.py:788
