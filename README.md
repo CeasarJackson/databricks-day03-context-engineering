@@ -2,6 +2,18 @@
 
 ## Weather Prediction Agent with MCP
 
+> **Submission links** — see `SUBMISSION.md` for the full cover sheet.
+>
+> | | |
+> |---|---|
+> | Repository | https://github.com/CeasarJackson/databricks-day03-context-engineering |
+> | MCP server | https://day3-weather-mcp-7474645611261703.aws.databricksapps.com/mcp |
+> | Agent | https://day3-weather-agent-7474645611261703.aws.databricksapps.com |
+> | Demonstration | `submission/day3/agent_evidence.md` + `mcp_tool_calls.log` |
+>
+> App URLs require Databricks workspace auth; `submission/day3/screenshots/`
+> covers them for anyone without access.
+
 This project implements and deploys a context-engineered weather assistant using Databricks Apps, Databricks Model Serving, the Model Context Protocol (MCP), and the Open-Meteo weather API.
 
 The deployed solution uses two Databricks Apps:
